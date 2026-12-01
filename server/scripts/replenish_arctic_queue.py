@@ -240,6 +240,7 @@ async def replenish(
                     payload=json.dumps(payload),
                     status="pending",
                     created_at=now,
+                    theme="arctic",
                 )
             )
 

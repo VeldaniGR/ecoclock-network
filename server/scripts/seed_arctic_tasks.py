@@ -213,6 +213,7 @@ async def main(n: int, dry_run: bool, shuffle: bool) -> None:
 
             task = Task(
                 name=name,
+                theme="arctic",
                 payload=json.dumps(payload),
                 status="pending",
                 created_at=now,

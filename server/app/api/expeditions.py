@@ -1,12 +1,15 @@
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.database import get_db
-from app.db.models import Expedition
+from app.core.security import decode_token
+from app.db.models import Expedition, User
 from app.schemas.expedition import ExpeditionOut
+from app.services.campaigns import get_user_campaign
 
 router = APIRouter()
 
@@ -33,9 +36,41 @@ def _to_out(e: Expedition) -> ExpeditionOut:
     )
 
 
+oauth2_optional = OAuth2PasswordBearer(tokenUrl="auth/login", auto_error=False)
+
+
+async def get_optional_user(
+    token: str | None = Depends(oauth2_optional),
+    db: AsyncSession = Depends(get_db),
+) -> User | None:
+    """Usuario de la sesión si el cliente envía un token válido; None si no (endpoint público)."""
+    if not token:
+        return None
+    payload = decode_token(token)
+    if not payload:
+        return None
+    username = payload.get("sub")
+    if not username:
+        return None
+    result = await db.execute(select(User).where(User.username == username))
+    return result.scalar_one_or_none()
+
+
 @router.get("/current", response_model=ExpeditionOut | None)
-async def get_current_expedition(db: AsyncSession = Depends(get_db)):
-    """Expedición activa en este momento (público)."""
+async def get_current_expedition(
+    db: AsyncSession = Depends(get_db),
+    user: User | None = Depends(get_optional_user),
+):
+    """Campaña del usuario (una a la vez, por orden de llegada y menor participación).
+
+    Sin sesión, o si el usuario no tiene ninguna campaña en marcha, se devuelve la
+    expedición activa en fechas más reciente (comportamiento anterior).
+    """
+    if user is not None:
+        campaign = await get_user_campaign(db, user.id)
+        if campaign:
+            return _to_out(campaign)
+
     now = datetime.now(timezone.utc).replace(tzinfo=None)
     result = await db.execute(
         select(Expedition)

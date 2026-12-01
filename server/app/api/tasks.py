@@ -11,6 +11,7 @@ from app.core.config import settings
 from app.db.database import get_db
 from app.db.models import Credit, Result, Task, User
 from app.schemas.task import ResultResponse, TaskResponse, TaskSubmit
+from app.services.campaigns import get_user_campaign
 
 router = APIRouter()
 
@@ -50,6 +51,7 @@ async def _ensure_pending_tasks(db: AsyncSession, min_pending: int = 3) -> None:
         batch.append(
             Task(
                 name=f"ndvi-auto-{i}-{int(now.timestamp())}",
+                theme="ndvi",
                 payload=json.dumps(
                     {
                         "type": "ndvi",
@@ -67,6 +69,7 @@ async def _ensure_pending_tasks(db: AsyncSession, min_pending: int = 3) -> None:
         batch.append(
             Task(
                 name=f"posidonia-auto-{i}-{int(now.timestamp())}",
+                theme="posidonia",
                 payload=json.dumps(
                     {
                         "type": "posidonia",
@@ -86,6 +89,7 @@ async def _ensure_pending_tasks(db: AsyncSession, min_pending: int = 3) -> None:
         batch.append(
             Task(
                 name=f"fungi-auto-{slug}-{int(now.timestamp())}",
+                theme="fungi",
                 payload=json.dumps(
                     {
                         "type": "biodiversity",
@@ -114,6 +118,7 @@ async def _ensure_pending_tasks(db: AsyncSession, min_pending: int = 3) -> None:
         batch.append(
             Task(
                 name=f"arctic-auto-{aoi['id']}-{int(now.timestamp())}",
+                theme="arctic",
                 payload=json.dumps(
                     {
                         "type": "ndvi",
@@ -149,6 +154,7 @@ async def _bump_expedition_progress(
     db: AsyncSession,
     task_payload: dict | str | None,
     user_id: int | None = None,
+    task_theme: str | None = None,
 ) -> dict | None:
     """Incrementa expedición activa; si se completa, desbloquea marco en el nodo del user."""
     from datetime import datetime, timezone
@@ -167,19 +173,12 @@ async def _bump_expedition_progress(
         return None
 
     now = datetime.now(timezone.utc).replace(tzinfo=None)
-    result = await db.execute(
-        select(Expedition)
-        .where(
-            Expedition.is_active == True,  # noqa: E712
-            Expedition.starts_at <= now,
-            Expedition.ends_at >= now,
-            Expedition.completed_at.is_(None),
-        )
-        .order_by(Expedition.starts_at.desc())
-        .limit(1)
-    )
-    exp = result.scalar_one_or_none()
+    # Campaña del usuario (una a la vez); si no tiene ninguna en marcha, se le asigna
+    exp = await get_user_campaign(db, user_id) if user_id else None
     if not exp:
+        return None
+    # Solo cuentan las tareas de la temática y del tipo de esa campaña
+    if exp.theme and exp.theme != task_theme:
         return None
     if exp.task_type and exp.task_type != task_type:
         return None
@@ -231,12 +230,25 @@ async def get_next_task(
     current_user: User = Depends(get_current_user),
 ):
     """Devuelve la siguiente tarea pendiente para el usuario autenticado."""
+    # Campaña del usuario: primero se sirven las tareas de su temática
+    campaign = await get_user_campaign(db, current_user.id)
+
     await _ensure_pending_tasks(db, min_pending=3)
 
-    result = await db.execute(
-        select(Task).where(Task.status == "pending").order_by(Task.id).limit(1)
-    )
-    task = result.scalar_one_or_none()
+    task = None
+    if campaign and campaign.theme:
+        result = await db.execute(
+            select(Task)
+            .where(Task.status == "pending", Task.theme == campaign.theme)
+            .order_by(Task.id)
+            .limit(1)
+        )
+        task = result.scalar_one_or_none()
+    if not task:  # sin tareas de su temática: cualquiera, como hasta ahora
+        result = await db.execute(
+            select(Task).where(Task.status == "pending").order_by(Task.id).limit(1)
+        )
+        task = result.scalar_one_or_none()
     if not task:
         # Último recurso (no debería ocurrir tras _ensure_pending_tasks)
         task = Task(
@@ -322,7 +334,9 @@ async def submit_result(
 	await db.refresh(result_row)
 	# Progreso expedición mensual (no bloquea la respuesta si falla)
 	try:
-		await _bump_expedition_progress(db, task.payload, user_id=current_user.id)
+		await _bump_expedition_progress(
+			db, task.payload, user_id=current_user.id, task_theme=task.theme
+		)
 	except Exception:
 		pass
 
