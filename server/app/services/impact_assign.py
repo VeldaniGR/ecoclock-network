@@ -17,8 +17,8 @@ async def try_assign_hex_from_task(
     *,
     user_id: int,
     task_payload: dict | str | None,
-    tile_slug: str = "arctic",
-    color: str = "glacier",
+    tile_slug: str = "fungi",
+    color: str = "mushroom",
 ) -> Optional[UserImpactHex]:
     """
     Si el payload tiene bbox cuyo centroide cae en la loseta,
@@ -75,10 +75,11 @@ async def try_assign_hex_from_task(
     await db.refresh(row)
 
     # Si alcanza el umbral del sobre de navegante, crear estado ready
-    try:
-        from app.services.navigator_envelope import get_envelope_state
-        await get_envelope_state(db, user_id)
-    except Exception as e:
-        print(f"[impact_assign] navigator envelope: {e}")
+    if tile_slug == "arctic":
+        try:
+          from app.services.navigator_envelope import get_envelope_state
+          await get_envelope_state(db, user_id)
+        except Exception as e:
+          print(f"[impact_assign] navigator envelope: {e}")
 
     return row
