@@ -16,6 +16,7 @@ import re
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -23,6 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.auth import require_superadmin
 from app.db.database import get_db
 from app.db.models import Expedition, ExpeditionParticipant, Task, User
+from app.services.campaign_brief import build_brief
 
 logger = logging.getLogger(__name__)
 
@@ -373,3 +375,21 @@ async def reopen_campaign(
     await db.commit()
     logger.info("Campaña %s reabierta por %s con meta %s", slug, admin_username, payload.goal_value)
     return await _serialize_one(db, campaign)
+
+
+# --------------------------------------------------------------------- ficha
+
+@router.get("/{campaign_id}/brief")
+async def campaign_brief(
+    campaign_id: int,
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_superadmin),
+):
+    """Ficha en Markdown de la campaña, con el contrato técnico para un asistente de IA."""
+    campaign = await _get_or_404(db, campaign_id)
+    data = await _serialize_one(db, campaign)
+    return Response(
+        content=build_brief(data),
+        media_type="text/markdown; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="campana-{data["slug"]}.md"'},
+    )

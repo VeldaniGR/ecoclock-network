@@ -187,6 +187,24 @@
     .hexmap .hx.free { cursor: pointer; }
     .hexmap .hx.free:hover polygon { stroke: #d9a441; stroke-width: 2.2; }
     .hexmap text { pointer-events: none; user-select: none; }
+    select {
+      width: 100%; padding: 0.65rem 0.8rem; margin-top: 0.3rem; font: inherit; color: var(--ink);
+      background: #fff; border: 1.5px solid var(--crema-deep); border-radius: 12px;
+    }
+    select:focus-visible { outline: 3px solid rgba(61, 220, 132, 0.45); border-color: var(--leaf-deep); }
+    select:disabled, input:disabled { opacity: 0.6; }
+    .formgrid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0 1rem; }
+    .formgrid .full { grid-column: 1 / -1; }
+    @media (max-width: 640px) { .formgrid { grid-template-columns: 1fr; } }
+    .camp-list { display: grid; gap: 1rem; margin-top: 1rem; }
+    .camp { background: var(--paper); border-radius: var(--radius); padding: 1.1rem 1.25rem; box-shadow: 0 6px 18px rgba(10, 42, 51, 0.12); }
+    .camp h3 { margin: 0; font-family: var(--serif); font-size: 1.15rem; color: var(--petrol); overflow-wrap: anywhere; }
+    .camp .bar { height: 10px; border-radius: 999px; background: var(--crema-deep); overflow: hidden; margin: 0.75rem 0 0.4rem; }
+    .camp .bar i { display: block; height: 100%; background: var(--leaf-deep); }
+    .badge.st-running { background: #d7f3e1; color: #14693a; }
+    .badge.st-scheduled { background: #e1ecf7; color: #1d4f8a; }
+    .badge.st-ended { background: #f3dcd7; color: #8a2b1d; }
+    .badge.st-completed { background: var(--ocre); color: var(--petrol-deep); }
     #contactList { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.4rem; }
     .compose-title { margin: 0 0 0.5rem; font-family: var(--serif); font-size: 1.25rem; color: var(--petrol); }
     @media (max-width: 760px) { .inbox { grid-template-columns: 1fr; } }
@@ -237,6 +255,7 @@
         <button type="button" class="tab active" data-tab="panel">Panel</button>
         <button type="button" class="tab" data-tab="inbox">Buzón<span id="inboxBadge" class="count" hidden></span></button>
         <button type="button" class="tab" data-tab="validation">Validaciones<span id="valBadge" class="count" hidden></span></button>
+        <button type="button" class="tab" data-tab="campaigns">Campañas</button>
       </nav>
 
       <section id="tab-panel">
@@ -301,6 +320,42 @@
             <p class="muted">Selecciona un sobre.</p>
           </article>
         </div>
+      </section>
+
+      <section id="tab-campaigns" hidden>
+        <div class="panel" style="margin-top:1.25rem">
+          <div class="thread-head">
+            <h2 class="compose-title">Campañas</h2>
+            <button type="button" id="campNewBtn">+ Nueva campaña</button>
+          </div>
+          <p class="muted">Una campaña nueva es un <strong>borrador</strong>: los usuarios no la ven hasta que la publiques. Cada usuario participa en una a la vez; si hay varias en marcha, los nuevos entran en la que tiene menos participantes.</p>
+        </div>
+
+        <div class="panel" id="campForm" hidden>
+          <h3 class="compose-title" id="campFormTitle">Nueva campaña</h3>
+          <div class="formgrid">
+            <div><label for="campName">Nombre</label><input id="campName" maxlength="120" /></div>
+            <div><label for="campSlug">Identificador (sin espacios)</label><input id="campSlug" maxlength="40" placeholder="spring-posidonia-2027" /></div>
+            <div class="full"><label for="campDesc">Descripción</label><textarea id="campDesc" rows="3" maxlength="2000"></textarea></div>
+            <div><label for="campType">Tipo de tarea</label><select id="campType"></select></div>
+            <div><label for="campTheme">Temática de las tareas</label><input id="campTheme" list="themeList" maxlength="40" placeholder="posidonia" /><datalist id="themeList"></datalist></div>
+            <div><label for="campTile">Loseta del mapa (opcional)</label><input id="campTile" maxlength="40" placeholder="arctic" /></div>
+            <div><label for="campGoal">Meta (nº de tareas)</label><input id="campGoal" type="number" min="1" step="1" /></div>
+            <div><label for="campFrame">Marco de recompensa</label><select id="campFrame"></select></div>
+            <div></div>
+            <div><label for="campStart">Inicio</label><input id="campStart" type="date" /></div>
+            <div><label for="campEnd">Fin</label><input id="campEnd" type="date" /></div>
+          </div>
+          <p class="muted" id="campHint">La meta debe ser alcanzable pero no inmediata: piensa en participantes × tareas por día × duración. La temática es la etiqueta de las tareas de esta campaña (minúsculas y guion bajo).</p>
+          <div class="actions">
+            <button type="button" id="campSave">Crear borrador</button>
+            <button type="button" class="secondary" id="campCancel">Cancelar</button>
+          </div>
+          <p id="campFormMsg" class="err" role="status"></p>
+        </div>
+
+        <p id="campMsg" class="muted" role="status"></p>
+        <div id="campList" class="camp-list"></div>
       </section>
     </main>
   </div>
@@ -467,8 +522,10 @@
       $("tab-panel").hidden = name !== "panel";
       $("tab-inbox").hidden = name !== "inbox";
       $("tab-validation").hidden = name !== "validation";
+      $("tab-campaigns").hidden = name !== "campaigns";
       if (name === "inbox") { if (inboxView === "contacts") loadContacts(); else loadThreads(); }
       if (name === "validation") loadEnvelopes();
+      if (name === "campaigns") loadCampaigns();
     }
 
     async function loadThreads() {
@@ -853,6 +910,227 @@
       } catch (e) {
         note(e.message, false);
         btn.disabled = false;
+      }
+    });
+
+    // ------------------------------------------------------- Campañas
+    const STATUS_LABEL = {
+      running: "En marcha", paused: "Borrador / pausada", scheduled: "Programada",
+      ended: "Caducada", completed: "Completada",
+    };
+    let campaigns = [];
+    let campOptions = { task_types: [], reward_frames: [] };
+    let campEditing = null;       // null = campaña nueva; número = id en edición
+    let campSlugTouched = false;
+
+    function slugify(text) {
+      return String(text || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40).replace(/-+$/, "");
+    }
+
+    function todayPlus(days) {
+      const d = new Date();
+      d.setDate(d.getDate() + days);
+      return d.toISOString().slice(0, 10);
+    }
+
+    function fillSelect(sel, values, blankLabel) {
+      sel.innerHTML = `<option value="">${esc(blankLabel)}</option>` +
+        values.map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join("");
+    }
+
+    function campCardHtml(c) {
+      const pct = Math.round((c.progress || 0) * 100);
+      const buttons = [];
+      buttons.push(`<button type="button" class="secondary" data-action="edit" data-id="${esc(c.id)}">Editar</button>`);
+      if (c.status === "completed") {
+        buttons.push(`<button type="button" data-action="reopen" data-id="${esc(c.id)}">Reabrir con más meta</button>`);
+      } else if (c.is_active) {
+        buttons.push(`<button type="button" class="secondary" data-action="pause" data-id="${esc(c.id)}">Pausar</button>`);
+      } else {
+        buttons.push(`<button type="button" data-action="publish" data-id="${esc(c.id)}">Publicar</button>`);
+      }
+      buttons.push(`<button type="button" class="secondary" data-action="brief" data-id="${esc(c.id)}">Descargar ficha</button>`);
+      return `<article class="camp">
+        <div class="thread-head">
+          <div>
+            <h3>${esc(c.name)}</h3>
+            <p class="muted">${esc(c.slug)} · tema: ${esc(c.theme || "cualquiera")} · tipo: ${esc(c.task_type || "cualquiera")}${c.tile_slug ? " · loseta: " + esc(c.tile_slug) : ""}</p>
+          </div>
+          <span class="badge st-${esc(c.status)}">${esc(STATUS_LABEL[c.status] || c.status)}</span>
+        </div>
+        <div class="bar" role="img" aria-label="Progreso ${pct} %"><i style="width:${pct}%"></i></div>
+        <p class="muted">${esc(c.current_value)} de ${esc(c.goal_value)} tareas (${pct} %) · ${esc(c.participants)} participantes · ${esc(c.queue_pending)} tareas en cola</p>
+        <p class="muted">${esc((c.starts_at || "").slice(0, 10))} → ${esc((c.ends_at || "").slice(0, 10))}${c.reward_frame ? " · marco: " + esc(c.reward_frame) : ""}</p>
+        <div class="actions">${buttons.join("")}</div>
+      </article>`;
+    }
+
+    async function loadCampaigns() {
+      const msg = $("campMsg");
+      msg.textContent = "";
+      try {
+        const data = await api("/admin/campaigns");
+        campaigns = data.campaigns;
+        campOptions = data.options;
+        $("campList").innerHTML = campaigns.map(campCardHtml).join("");
+        if (!campaigns.length) msg.textContent = "Aún no hay campañas.";
+      } catch (e) {
+        msg.className = "err";
+        msg.textContent = e.message;
+      }
+    }
+
+    function openCampaignForm(c) {
+      campEditing = c ? c.id : null;
+      campSlugTouched = !!c;
+      fillSelect($("campType"), campOptions.task_types, "Cualquiera");
+      fillSelect($("campFrame"), campOptions.reward_frames, "Sin marco");
+
+      const themes = new Set(["arctic", "fungi", "ndvi", "posidonia"]);
+      campaigns.forEach(x => { if (x.theme) themes.add(x.theme); });
+      $("themeList").innerHTML = Array.from(themes).map(t => `<option value="${esc(t)}"></option>`).join("");
+
+      $("campFormTitle").textContent = c ? "Editar campaña" : "Nueva campaña";
+      $("campSave").textContent = c ? "Guardar cambios" : "Crear borrador";
+      $("campName").value = c ? c.name : "";
+      $("campSlug").value = c ? c.slug : "";
+      $("campSlug").disabled = !!c;
+      $("campDesc").value = c ? (c.description || "") : "";
+      $("campType").value = c ? (c.task_type || "") : "";
+      $("campTheme").value = c ? (c.theme || "") : "";
+      $("campTile").value = c ? (c.tile_slug || "") : "";
+      $("campGoal").value = c ? c.goal_value : "";
+      $("campFrame").value = c ? (c.reward_frame || "") : "";
+      $("campStart").value = c ? (c.starts_at || "").slice(0, 10) : todayPlus(0);
+      $("campEnd").value = c ? (c.ends_at || "").slice(0, 10) : todayPlus(90);
+
+      // Tipo, temática y loseta no se pueden cambiar cuando ya hay progreso
+      const locked = !!c && c.current_value > 0;
+      ["campType", "campTheme", "campTile"].forEach(id => { $(id).disabled = locked; });
+      $("campHint").textContent = locked
+        ? "El tipo de tarea, la temática y la loseta no se pueden cambiar porque la campaña ya tiene progreso."
+        : "La meta debe ser alcanzable pero no inmediata: piensa en participantes × tareas por día × duración. La temática es la etiqueta de las tareas de esta campaña (minúsculas y guion bajo).";
+      $("campFormMsg").textContent = "";
+      $("campForm").hidden = false;
+      $("campName").focus();
+    }
+
+    async function saveCampaign() {
+      const msg = $("campFormMsg");
+      msg.className = "err";
+      msg.textContent = "";
+      const name = $("campName").value.trim();
+      const goal = parseInt($("campGoal").value, 10);
+      const start = $("campStart").value;
+      const end = $("campEnd").value;
+      if (!name) { msg.textContent = "Escribe un nombre."; return; }
+      if (!goal || goal < 1) { msg.textContent = "La meta debe ser un número mayor que cero."; return; }
+      if (!start || !end) { msg.textContent = "Indica las fechas de inicio y fin."; return; }
+
+      const body = {
+        name,
+        description: $("campDesc").value.trim() || null,
+        goal_value: goal,
+        reward_frame: $("campFrame").value || null,
+        starts_at: start + "T00:00:00",
+        ends_at: end + "T23:59:59",
+      };
+      const theme = $("campTheme").value.trim();
+      if (!$("campTheme").disabled) {
+        body.task_type = $("campType").value || null;
+        body.theme = theme || null;
+        body.tile_slug = $("campTile").value.trim() || null;
+      }
+
+      let path = "/admin/campaigns";
+      let method = "POST";
+      if (campEditing === null) {
+        body.slug = $("campSlug").value.trim();
+        if (!theme && !confirm("Sin temática, la campaña contará cualquier tarea. ¿Crearla así?")) return;
+      } else {
+        path += "/" + campEditing;
+        method = "PATCH";
+      }
+
+      const btn = $("campSave");
+      btn.disabled = true;
+      try {
+        await api(path, { method, body: JSON.stringify(body) });
+        $("campForm").hidden = true;
+        await loadCampaigns();
+        $("campMsg").className = "ok";
+        $("campMsg").textContent = campEditing === null ? "Campaña creada como borrador." : "Cambios guardados.";
+      } catch (e) {
+        msg.textContent = e.message;
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function downloadBrief(c) {
+      const res = await fetch(API + "/admin/campaigns/" + c.id + "/brief", {
+        headers: { Authorization: "Bearer " + token() },
+      });
+      if (!res.ok) throw new Error("No se pudo generar la ficha (" + res.status + ")");
+      const url = URL.createObjectURL(await res.blob());
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "campana-" + c.slug + ".md";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    }
+
+    $("campNewBtn").addEventListener("click", () => openCampaignForm(null));
+    $("campCancel").addEventListener("click", () => { $("campForm").hidden = true; });
+    $("campSave").addEventListener("click", saveCampaign);
+    $("campName").addEventListener("input", () => {
+      if (campEditing === null && !campSlugTouched) $("campSlug").value = slugify($("campName").value);
+    });
+    $("campSlug").addEventListener("input", () => { campSlugTouched = true; });
+
+    $("campList").addEventListener("click", async (ev) => {
+      const btn = ev.target.closest("button[data-action]");
+      if (!btn) return;
+      const c = campaigns.find(x => x.id === Number(btn.dataset.id));
+      if (!c) return;
+      const msg = $("campMsg");
+      msg.className = "err";
+      msg.textContent = "";
+      try {
+        const action = btn.dataset.action;
+        if (action === "edit") {
+          openCampaignForm(c);
+          $("campForm").scrollIntoView({ behavior: "smooth", block: "start" });
+        } else if (action === "brief") {
+          await downloadBrief(c);
+        } else if (action === "publish") {
+          if (!confirm("¿Publicar «" + c.name + "»? Los usuarios sin campaña en marcha podrán asignarse a ella.")) return;
+          await api("/admin/campaigns/" + c.id + "/publish", { method: "POST" });
+          await loadCampaigns();
+        } else if (action === "pause") {
+          if (!confirm("¿Pausar «" + c.name + "»? Sus participantes pasarán a otra campaña en marcha, si hay.")) return;
+          await api("/admin/campaigns/" + c.id + "/pause", { method: "POST" });
+          await loadCampaigns();
+        } else if (action === "reopen") {
+          const goalText = prompt("Nueva meta (debe ser mayor que el progreso actual, " + c.current_value + "):", String(c.goal_value * 2));
+          if (goalText === null) return;
+          const goal = parseInt(goalText, 10);
+          if (!goal || goal <= c.current_value) throw new Error("La nueva meta debe ser un número mayor que " + c.current_value + ".");
+          const endText = prompt("Nueva fecha de fin (AAAA-MM-DD), o vacío para mantener " + (c.ends_at || "").slice(0, 10) + ":", "");
+          if (endText === null) return;
+          const body = { goal_value: goal };
+          if (endText.trim()) {
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(endText.trim())) throw new Error("La fecha debe tener el formato AAAA-MM-DD.");
+            body.ends_at = endText.trim() + "T23:59:59";
+          }
+          await api("/admin/campaigns/" + c.id + "/reopen", { method: "POST", body: JSON.stringify(body) });
+          await loadCampaigns();
+        }
+      } catch (e) {
+        msg.textContent = e.message;
       }
     });
 
