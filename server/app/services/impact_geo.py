@@ -1,13 +1,11 @@
 """
 Asignación de hexágonos del mapa de impacto a partir de coordenadas.
 
-Diseño v1 – loseta Ártico (proyección simple por lat/lon):
-- Definimos un bounding box del Ártico.
-- Lo dividimos en una rejilla axial de hexágonos (estilo Catan / flat-top).
-- Dado un punto (lat, lon) devolvemos el código del hexágono (A1, B3…).
+Diseño v1:
+- Loseta Ártico (proyección simple por lat/lon)
+- Loseta Fungi (Europa – hongos)
 
-Más adelante se puede sustituir por una proyección polar real
-sin cambiar la interfaz pública.
+Más adelante se puede sustituir por una proyección real sin cambiar la interfaz pública.
 """
 from __future__ import annotations
 
@@ -15,20 +13,25 @@ import math
 from typing import Optional, Tuple
 
 # ---------------------------------------------------------------------------
-# Configuración de la loseta Ártico
+# Configuración de las losetas
 # ---------------------------------------------------------------------------
 
-# Bounding box aproximado del Ártico (EPSG:4326)
-# Ajustable: cubre ~60°N hacia el polo, circunpolar simplificado
 ARCTIC_BBOX = {
     "min_lon": -180.0,
     "max_lon":  180.0,
-    "min_lat":   60.0,   # círculo polar ártico ~66.5°, usamos 60° para margen
+    "min_lat":   60.0,
     "max_lat":   90.0,
 }
 
-# Rejilla: filas (letras) × columnas (números)
-# Debe coincidir con la loseta PDF (10 columnas × 10–11 filas)
+# Bounding box amplio de Europa para hongos (cubre todas las AOIs que usamos)
+FUNGI_BBOX = {
+    "min_lon": -11.0,   # Atlántico
+    "max_lon":  32.0,   # Este de Europa
+    "min_lat":  35.0,   # Norte de África / sur Mediterráneo
+    "max_lat":  72.0,   # Norte de Escandinavia
+}
+
+# Rejilla común (debe coincidir con el diseño de la loseta PDF)
 GRID_COLS = 10
 GRID_ROWS = 10
 LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
@@ -38,31 +41,27 @@ def _clamp(v: float, lo: float, hi: float) -> float:
     return max(lo, min(hi, v))
 
 
-def point_in_arctic(lat: float, lon: float) -> bool:
-    """True si el punto cae dentro del bbox de la loseta Ártico."""
-    b = ARCTIC_BBOX
-    return b["min_lat"] <= lat <= b["max_lat"] and b["min_lon"] <= lon <= b["max_lon"]
+def point_in_bbox(lat: float, lon: float, bbox: dict) -> bool:
+    return (
+        bbox["min_lat"] <= lat <= bbox["max_lat"]
+        and bbox["min_lon"] <= lon <= bbox["max_lon"]
+    )
 
 
-def latlon_to_hex(lat: float, lon: float) -> Optional[str]:
-    """
-    Convierte (lat, lon) en código de hexágono de la loseta Ártico.
-
-    Retorna None si el punto está fuera del bbox.
-    """
-    if not point_in_arctic(lat, lon):
+def latlon_to_hex(lat: float, lon: float, bbox: dict) -> Optional[str]:
+    """Convierte (lat, lon) en código de hexágono dentro del bbox dado."""
+    if not point_in_bbox(lat, lon, bbox):
         return None
 
-    b = ARCTIC_BBOX
     # Normalizar a [0, 1]
-    x = (lon - b["min_lon"]) / (b["max_lon"] - b["min_lon"])  # 0 = oeste, 1 = este
-    y = (b["max_lat"] - lat) / (b["max_lat"] - b["min_lat"])  # 0 = norte, 1 = sur
+    x = (lon - bbox["min_lon"]) / (bbox["max_lon"] - bbox["min_lon"])  # 0 = oeste
+    y = (bbox["max_lat"] - lat) / (bbox["max_lat"] - bbox["min_lat"])  # 0 = norte
 
     x = _clamp(x, 0.0, 0.9999)
     y = _clamp(y, 0.0, 0.9999)
 
-    col = int(x * GRID_COLS) + 1          # 1..GRID_COLS
-    row = int(y * GRID_ROWS)              # 0..GRID_ROWS-1
+    col = int(x * GRID_COLS) + 1
+    row = int(y * GRID_ROWS)
 
     if row >= len(LETTERS):
         row = len(LETTERS) - 1
@@ -71,11 +70,7 @@ def latlon_to_hex(lat: float, lon: float) -> Optional[str]:
 
 
 def bbox_centroid(bbox: dict) -> Optional[Tuple[float, float]]:
-    """
-    Extrae el centroide de un bbox de tarea.
-    Acepta tanto {"min_lon", "min_lat", "max_lon", "max_lat"}
-    como lista [min_lon, min_lat, max_lon, max_lat].
-    """
+    """Extrae el centroide de un bbox de tarea."""
     if isinstance(bbox, (list, tuple)) and len(bbox) == 4:
         min_lon, min_lat, max_lon, max_lat = bbox
     elif isinstance(bbox, dict):
@@ -97,14 +92,17 @@ def bbox_centroid(bbox: dict) -> Optional[Tuple[float, float]]:
 def payload_to_hex(payload: dict, tile_slug: str = "arctic") -> Optional[str]:
     """
     Dado el payload JSON de una tarea, devuelve el hex_code de la loseta
-    si el centroide cae dentro. Por ahora solo implementamos 'arctic'.
+    si el centroide cae dentro.
     """
-    if tile_slug != "arctic":
+    if tile_slug == "arctic":
+        target_bbox = ARCTIC_BBOX
+    elif tile_slug == "fungi":
+        target_bbox = FUNGI_BBOX
+    else:
         return None
 
     bbox = payload.get("bbox")
     if not bbox:
-        # Algunos payloads anidan el bbox dentro de "aoi" o "geometry"
         aoi = payload.get("aoi") or payload.get("geometry") or {}
         bbox = aoi.get("bbox") if isinstance(aoi, dict) else None
 
@@ -116,4 +114,4 @@ def payload_to_hex(payload: dict, tile_slug: str = "arctic") -> Optional[str]:
         return None
 
     lat, lon = centroid
-    return latlon_to_hex(lat, lon)
+    return latlon_to_hex(lat, lon, target_bbox)
