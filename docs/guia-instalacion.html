@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Instalar Eco’clock — Guía paso a paso</title>
+  <style>
+    :root {
+      --bg: #f7f0e0; --surface: #fffaf0; --surface2: #eadfc6;
+      --text: #1d2b2e; --dim: #5b6a6c; --border: rgba(15, 58, 69, 0.15);
+      --accent: #0f3a45; --accent-ink: #f7f0e0; --warm: #d9a441; --ok: #1f9d57;
+      --warn-bg: #fff3d6; --warn-border: #d9a441;
+      --dlg: #ffffff; --dlg-bar: #0f5a9c; --dlg-text: #1d2b2e; --dlg-dim: #6b7780;
+      --hl: #e0452c;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        --bg: #0c1712; --surface: #12201a; --surface2: #182a21;
+        --text: #eef2ea; --dim: #9db3a4; --border: rgba(238, 242, 234, 0.14);
+        --accent: #9ccb5f; --accent-ink: #0c1712; --warm: #ecc57a; --ok: #3ddc84;
+        --warn-bg: #2b2418; --warn-border: #8a6b2c;
+        --dlg: #202a2e; --dlg-bar: #3b7fc4; --dlg-text: #eef2ea; --dlg-dim: #9aa8ad;
+        --hl: #ff7a5c;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg); color: var(--text); line-height: 1.55;
+    }
+    .wrap { max-width: 860px; margin: 0 auto; padding: 2rem 1.1rem 4rem; }
+    h1 { font-family: "Iowan Old Style", Palatino, Georgia, serif; font-size: 2rem; margin: 0 0 0.4rem; color: var(--accent); }
+    h2 { font-family: "Iowan Old Style", Palatino, Georgia, serif; font-size: 1.3rem; margin: 2rem 0 0.75rem; color: var(--accent); }
+    p { margin: 0.4rem 0; }
+    .lead { color: var(--dim); font-size: 1.05rem; }
+    code, .hash { font-family: ui-monospace, "Cascadia Mono", Menlo, monospace; font-size: 0.88em; background: var(--surface2); padding: 0.1em 0.4em; border-radius: 6px; overflow-wrap: anywhere; }
+
+    .box { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 1.1rem 1.25rem; margin: 1.25rem 0; }
+    .box.warn { background: var(--warn-bg); border-color: var(--warn-border); }
+    .box h3 { margin: 0 0 0.4rem; font-size: 1.05rem; }
+    table { width: 100%; border-collapse: collapse; margin-top: 0.5rem; font-size: 0.92rem; }
+    th, td { text-align: left; padding: 0.45rem 0.5rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+
+    .tabs { display: flex; gap: 0.5rem; margin: 1.5rem 0 0.5rem; position: sticky; top: 0; padding: 0.6rem 0; background: var(--bg); z-index: 2; }
+    .tab { flex: 1; padding: 0.7rem 1rem; border-radius: 999px; border: 1.5px solid var(--accent); background: transparent; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; }
+    .tab[aria-selected="true"] { background: var(--accent); color: var(--accent-ink); }
+    .tab:focus-visible { outline: 3px solid var(--warm); outline-offset: 2px; }
+    [hidden] { display: none !important; }
+
+    ol.steps { list-style: none; margin: 0; padding: 0; counter-reset: step; display: grid; gap: 1rem; }
+    ol.steps > li { counter-increment: step; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 1rem 1.15rem 1.1rem 3.4rem; position: relative; }
+    ol.steps > li::before { content: counter(step); position: absolute; left: 1rem; top: 1rem; width: 1.8rem; height: 1.8rem; border-radius: 50%; background: var(--accent); color: var(--accent-ink); display: grid; place-items: center; font-weight: 700; }
+    ol.steps h3 { margin: 0 0 0.3rem; font-size: 1.05rem; }
+    .skip { font-size: 0.88rem; color: var(--dim); }
+    figure { margin: 0.75rem 0 0; }
+    figure svg { width: 100%; max-width: 420px; height: auto; display: block; border-radius: 12px; border: 1px solid var(--border); }
+    figcaption { font-size: 0.8rem; color: var(--dim); margin-top: 0.3rem; }
+    details { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 0.7rem 1rem; margin: 0.6rem 0; }
+    summary { cursor: pointer; font-weight: 600; }
+    footer { margin-top: 2.5rem; color: var(--dim); font-size: 0.9rem; }
+    a { color: var(--accent); }
+
+    /* Ilustraciones: colores heredados del tema */
+    .dlg { fill: var(--dlg); stroke: var(--border); }
+    .bar { fill: var(--dlg-bar); }
+    .t { fill: var(--dlg-text); font: 13px system-ui, sans-serif; }
+    .d { fill: var(--dlg-dim); font: 11px system-ui, sans-serif; }
+    .tw { fill: #fff; font: 600 13px system-ui, sans-serif; }
+    .btn { fill: var(--surface2); stroke: var(--border); }
+    .btnp { fill: var(--dlg-bar); }
+    .hl { fill: none; stroke: var(--hl); stroke-width: 2.5; stroke-dasharray: 6 4; }
+    .arrow { stroke: var(--hl); stroke-width: 2.5; fill: none; }
+    .arrowhead { fill: var(--hl); }
+    .on { fill: var(--ok); }
+    .off { fill: var(--dlg-dim); }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <h1>Instalar Eco’clock</h1>
+    <p class="lead">Si tu antivirus o tu móvil te avisa al instalar, es normal en una aplicación nueva. Esta guía te explica por qué pasa y cómo continuar con seguridad.</p>
+
+    <section class="box warn" aria-labelledby="antes">
+      <h3 id="antes">Antes de nada: comprueba que es la versión oficial</h3>
+      <p>Descarga siempre desde <strong>download.ecoclock.org</strong> y no desde enlaces que te lleguen por mensaje. Si un archivo coincide con esta huella, es el nuestro y nadie lo ha modificado por el camino.</p>
+      <table>
+        <thead><tr><th>Archivo</th><th>Huella SHA-256</th></tr></thead>
+        <tbody>
+          <tr><td>Eco’clock GUI para Windows (el .zip)</td><td><span class="hash" data-hash="windows">pendiente de publicar</span></td></tr>
+          <tr><td>Android: el .apk de dentro del .zip (para usuarios avanzados)</td><td><span class="hash" data-hash="android">pendiente de publicar</span></td></tr>
+        </tbody>
+      </table>
+      <p><strong>En Windows</strong>, abre PowerShell en la carpeta de descargas y escribe (cambia el nombre por el de tu archivo):</p>
+      <p><code>Get-FileHash .\NOMBRE-DEL-ARCHIVO.zip -Algorithm SHA256</code></p>
+      <p>El resultado debe ser idéntico a la tabla. Si no coincide, <strong>no lo instales</strong> y avísanos.</p>
+    </section>
+
+    <h2>¿Por qué salen estos avisos?</h2>
+    <p>Los sistemas de seguridad desconfían de los programas que casi nadie ha descargado todavía o que no están firmados por una empresa conocida. El aviso significa «no te conozco», no «esto es un virus». Por eso conviene seguir estos pasos solo cuando la descarga viene de la web oficial y la huella coincide.</p>
+
+    <div class="tabs" role="tablist" aria-label="Sistema operativo">
+      <button class="tab" role="tab" id="tab-windows" aria-controls="panel-windows" aria-selected="true">Windows</button>
+      <button class="tab" role="tab" id="tab-android" aria-controls="panel-android" aria-selected="false">Android</button>
+    </div>
+
+    <!-- ===================== WINDOWS ===================== -->
+    <section id="panel-windows" role="tabpanel" aria-labelledby="tab-windows">
+      <ol class="steps">
+        <li>
+          <h3>Descarga el .zip</h3>
+          <p>En la página de descargas, pulsa <strong>Windows GUI</strong>: se baja un archivo <strong>.zip</strong> (algo como <code>ecoclock-gui-…-windows-x86_64.zip</code>) desde GitHub. Si tu navegador dice que el archivo «no se descarga habitualmente» o que puede ser peligroso, pulsa <strong>Conservar</strong> (Edge) o <strong>Conservar de todos modos</strong> (Chrome), siempre que vengas de download.ecoclock.org.</p>
+        </li>
+        <li>
+          <h3>Desbloquea el .zip</h3>
+          <p>Pulsa con el botón derecho sobre el .zip descargado → <strong>Propiedades</strong>. Abajo, en «Seguridad», marca <strong>Desbloquear</strong> y pulsa <strong>Aceptar</strong>. Hazlo <em>antes</em> de extraerlo: si no, todos los archivos de dentro heredan el bloqueo.</p>
+          <p class="skip">Si no ves esa casilla, el archivo ya está desbloqueado: pasa al siguiente paso.</p>
+          <figure>
+            <svg viewBox="0 0 420 170" role="img" aria-label="Ventana de propiedades con la casilla Desbloquear marcada">
+              <rect class="dlg" x="1" y="1" width="418" height="168" rx="8"/>
+              <rect class="bar" x="1" y="1" width="418" height="28" rx="8"/>
+              <text class="tw" x="14" y="20">Propiedades: Eco’clock</text>
+              <text class="t" x="18" y="58">Tipo de archivo: Aplicación</text>
+              <text class="d" x="18" y="78">Ubicación: Descargas</text>
+              <line x1="18" y1="94" x2="402" y2="94" stroke="var(--border)"/>
+              <text class="t" x="18" y="116">Seguridad:</text>
+              <text class="d" x="104" y="116">Este archivo viene de otro equipo y</text>
+              <text class="d" x="104" y="131">puede estar bloqueado.</text>
+              <rect x="104" y="140" width="16" height="16" rx="3" fill="var(--dlg)" stroke="var(--dlg-dim)"/>
+              <path d="M107 148 l4 4 l7 -9" stroke="var(--ok)" stroke-width="2.5" fill="none"/>
+              <text class="t" x="128" y="153">Desbloquear</text>
+              <rect class="hl" x="98" y="136" width="130" height="24" rx="6"/>
+            </svg>
+            <figcaption>Ilustración orientativa: los textos cambian según tu versión de Windows.</figcaption>
+          </figure>
+        </li>
+        <li>
+          <h3>Extrae el .zip y abre el programa</h3>
+          <p>Botón derecho sobre el .zip → <strong>Extraer todo…</strong> y elige una carpeta. No ejecutes el programa desde dentro del .zip. Abre la carpeta extraída y haz doble clic en el archivo <strong>.exe</strong> de Eco’clock.</p>
+        </li>
+        <li>
+          <h3>Si aparece «Windows protegió su PC»</h3>
+          <p>Es el filtro SmartScreen. Pulsa <strong>Más información</strong> y, después, <strong>Ejecutar de todas formas</strong>.</p>
+          <figure>
+            <svg viewBox="0 0 420 200" role="img" aria-label="Aviso de Windows con el enlace Más información resaltado">
+              <rect class="dlg" x="1" y="1" width="418" height="198" rx="8"/>
+              <rect class="bar" x="1" y="1" width="418" height="70" rx="8"/>
+              <text class="tw" x="18" y="34" style="font-size:17px">Windows protegió su PC</text>
+              <text class="tw" x="18" y="56" style="font-weight:400;font-size:12px">Microsoft Defender SmartScreen impidió el inicio de una aplicación no reconocida.</text>
+              <text class="t" x="18" y="96" style="text-decoration:underline">Más información</text>
+              <rect class="hl" x="12" y="82" width="112" height="22" rx="5"/>
+              <rect class="btn" x="276" y="150" width="124" height="30" rx="4"/>
+              <text class="t" x="300" y="170">No ejecutar</text>
+            </svg>
+            <figcaption>Paso A: pulsa «Más información».</figcaption>
+          </figure>
+          <figure>
+            <svg viewBox="0 0 420 200" role="img" aria-label="Aviso de Windows con el botón Ejecutar de todas formas resaltado">
+              <rect class="dlg" x="1" y="1" width="418" height="198" rx="8"/>
+              <rect class="bar" x="1" y="1" width="418" height="70" rx="8"/>
+              <text class="tw" x="18" y="34" style="font-size:17px">Windows protegió su PC</text>
+              <text class="t" x="18" y="96">Aplicación: Eco’clock</text>
+              <text class="t" x="18" y="116">Editor: Editor desconocido</text>
+              <rect class="btn" x="150" y="150" width="140" height="30" rx="4"/>
+              <text class="t" x="160" y="170">Ejecutar de todas formas</text>
+              <rect class="hl" x="144" y="145" width="152" height="40" rx="7"/>
+              <rect class="btnp" x="300" y="150" width="100" height="30" rx="4"/>
+              <text class="tw" x="316" y="170">No ejecutar</text>
+            </svg>
+            <figcaption>Paso B: aparece el botón «Ejecutar de todas formas».</figcaption>
+          </figure>
+        </li>
+        <li>
+          <h3>Si el antivirus lo bloquea o lo manda a cuarentena</h3>
+          <p>Con Microsoft Defender: abre <strong>Seguridad de Windows</strong> → <strong>Protección contra virus y amenazas</strong> → <strong>Historial de protección</strong>. Selecciona el elemento de Eco’clock → <strong>Acciones</strong> → <strong>Permitir en el dispositivo</strong> (o <strong>Restaurar</strong>).</p>
+          <p>Con otro antivirus, busca «excepciones» o «exclusiones» y añade la carpeta de Eco’clock.</p>
+          <p class="skip"><strong>Haz esto solo si la huella coincide</strong> con la de la tabla de arriba. Si no coincide, no permitas el archivo.</p>
+        </li>
+      </ol>
+    </section>
+
+    <!-- ===================== ANDROID ===================== -->
+    <section id="panel-android" role="tabpanel" aria-labelledby="tab-android" hidden>
+      <ol class="steps">
+        <li>
+          <h3>Descarga el .apk y extráelo del .zip</h3>
+          <p>En la página de descargas, elige <strong>Android APK (release)</strong>; el «debug» es solo para pruebas. Se baja un archivo <strong>.zip</strong>. Si el navegador dice que «este tipo de archivo puede dañar tu dispositivo», pulsa <strong>Descargar de todos modos</strong>, siempre que vengas de download.ecoclock.org.</p>
+          <p>Abre la app <strong>Archivos</strong>, pulsa el .zip y elige <strong>Extraer</strong>: dentro está el archivo <strong>.apk</strong>.</p>
+        </li>
+        <li>
+          <h3>Permite instalar desde esta fuente</h3>
+          <p>Abre el archivo descargado. Si Android dice que por seguridad no permite instalar aplicaciones desconocidas desde esa app, pulsa <strong>Ajustes</strong> y activa <strong>Permitir desde esta fuente</strong> para el navegador o el gestor de archivos que estés usando. Vuelve atrás y repite la instalación. Después puedes volver a desactivarlo.</p>
+          <figure>
+            <svg viewBox="0 0 420 150" role="img" aria-label="Ajuste Permitir desde esta fuente activado">
+              <rect class="dlg" x="1" y="1" width="418" height="148" rx="14"/>
+              <text class="t" x="20" y="34" style="font-size:15px;font-weight:600">Instalar apps desconocidas</text>
+              <text class="d" x="20" y="54">Chrome</text>
+              <line x1="20" y1="70" x2="400" y2="70" stroke="var(--border)"/>
+              <text class="t" x="20" y="102">Permitir desde esta fuente</text>
+              <rect class="on" x="334" y="86" width="52" height="26" rx="13"/>
+              <circle cx="372" cy="99" r="10" fill="#fff"/>
+              <rect class="hl" x="12" y="78" width="384" height="42" rx="8"/>
+            </svg>
+            <figcaption>Ilustración orientativa: el nombre cambia según el fabricante.</figcaption>
+          </figure>
+        </li>
+        <li>
+          <h3>Si Play Protect avisa de una app no verificada</h3>
+          <p>Pulsa <strong>Más detalles</strong> y, después, <strong>Instalar de todos modos</strong>. No hace falta desactivar Play Protect.</p>
+          <figure>
+            <svg viewBox="0 0 420 210" role="img" aria-label="Aviso de Play Protect con la opción Instalar de todos modos resaltada">
+              <rect class="dlg" x="1" y="1" width="418" height="208" rx="14"/>
+              <text class="t" x="20" y="36" style="font-size:15px;font-weight:600">Play Protect</text>
+              <text class="d" x="20" y="60">Esta aplicación no está verificada por Google.</text>
+              <text class="d" x="20" y="76">Es posible que no sea segura.</text>
+              <text class="t" x="20" y="116" style="text-decoration:underline">Más detalles</text>
+              <text class="t" x="20" y="152" style="font-weight:600">Instalar de todos modos</text>
+              <rect class="hl" x="12" y="136" width="200" height="24" rx="6"/>
+              <rect class="btnp" x="290" y="168" width="110" height="30" rx="15"/>
+              <text class="tw" x="308" y="188">Aceptar</text>
+            </svg>
+            <figcaption>Ilustración orientativa: los textos cambian según tu versión de Android.</figcaption>
+          </figure>
+        </li>
+        <li>
+          <h3>Si dice «App no instalada» o «conflicto con un paquete»</h3>
+          <p>Ya tienes una versión anterior instalada con otra firma. Desinstálala desde <strong>Ajustes → Aplicaciones → Eco’clock → Desinstalar</strong> y vuelve a instalar. Tendrás que iniciar sesión otra vez; tus datos están en tu cuenta.</p>
+        </li>
+        <li>
+          <h3>Si tu móvil tiene protecciones del fabricante</h3>
+          <p>Algunos móviles añaden su propio bloqueo. En Samsung, mira <strong>Ajustes → Seguridad y privacidad → Auto Blocker</strong>; en Xiaomi, el análisis de seguridad que aparece al instalar. Desactívalo solo el tiempo que dure la instalación.</p>
+        </li>
+      </ol>
+    </section>
+
+    <h2>Preguntas frecuentes</h2>
+    <details>
+      <summary>¿Es peligroso pulsar «Ejecutar de todas formas» o «Instalar de todos modos»?</summary>
+      <p>Lo es si el archivo no es el original. Por eso, antes, descarga solo de download.ecoclock.org y comprueba la huella. Si coincide, es el mismo archivo que publicamos.</p>
+    </details>
+    <details>
+      <summary>¿Por qué Eco’clock no está en la tienda de aplicaciones?</summary>
+      <p>Estamos empezando y distribuimos las versiones directamente desde la web. Esa es la razón de los avisos. Estamos trabajando para reducirlos.</p>
+    </details>
+    <details>
+      <summary>Mi antivirus lo sigue borrando</summary>
+      <p>Añade una excepción para la carpeta de Eco’clock, como en el paso 4 de Windows. Si el problema continúa, escríbenos indicando qué antivirus usas y qué mensaje te sale.</p>
+    </details>
+
+    <footer>
+      <p>¿Sigues atascado? Escribe a <a href="mailto:contact@ecoclock.org">contact@ecoclock.org</a> con tu sistema (Windows o Android y su versión) y el texto exacto del aviso.</p>
+    </footer>
+  </main>
+
+  <script>
+    (function () {
+      var tabs = Array.prototype.slice.call(document.querySelectorAll(".tab"));
+      var panels = { windows: document.getElementById("panel-windows"), android: document.getElementById("panel-android") };
+
+      function show(name) {
+        if (!panels[name]) name = "windows";
+        tabs.forEach(function (t) {
+          t.setAttribute("aria-selected", String(t.id === "tab-" + name));
+        });
+        Object.keys(panels).forEach(function (k) { panels[k].hidden = k !== name; });
+        try { history.replaceState(null, "", "#" + name); } catch (e) { /* sin historial */ }
+      }
+
+      tabs.forEach(function (t) {
+        t.addEventListener("click", function () { show(t.id.replace("tab-", "")); });
+      });
+
+      // Elegir la pestaña según el enlace (#android) o el sistema del visitante
+      var hash = location.hash.replace("#", "");
+      var ua = navigator.userAgent || "";
+      show(hash || (/android/i.test(ua) ? "android" : "windows"));
+    })();
+  </script>
+</body>
+</html>
