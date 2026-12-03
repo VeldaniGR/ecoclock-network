@@ -374,15 +374,33 @@ async def submit_result(
 	except Exception:
 		pass
 
-	# Mapa de impacto: asignar hexágono si la tarea cae en una loseta
+	# Mapa de impacto: loseta de la campaña del usuario (o del tema de la tarea)
 	try:
 		from app.services.impact_assign import try_assign_hex_from_task
+
+		tile_slug = None
+		campaign = await get_user_campaign(db, current_user.id, assign=False)
+		if campaign and getattr(campaign, "tile_slug", None):
+			tile_slug = campaign.tile_slug
+		elif task.theme in ("fungi", "autumn_fungi"):
+			tile_slug = "fungi"
+		elif task.theme == "arctic":
+			tile_slug = "arctic"
+		else:
+			tile_slug = "fungi"  # campaña actual por defecto
+
+		color_by_tile = {
+			"arctic": "glacier",
+			"fungi": "mushroom",
+		}
+		color = color_by_tile.get(tile_slug, "forest")
+
 		await try_assign_hex_from_task(
 			db,
 			user_id=current_user.id,
 			task_payload=task.payload,
-			tile_slug="arctic",
-			color="glacier",
+			tile_slug=tile_slug,
+			color=color,
 		)
 	except Exception:
 		pass
