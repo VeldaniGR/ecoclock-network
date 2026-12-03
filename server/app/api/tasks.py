@@ -251,8 +251,8 @@ async def _bump_expedition_progress(
                 celebration["unlocked_frame"] = exp.reward_frame
 
         # Marca global completada la primera vez que *algún* ámbito llega a la meta
-        if exp.completed_at is None:
-            exp.completed_at = now
+        #if exp.completed_at is None:
+        #    exp.completed_at = now
 
     await db.commit()
     return celebration
