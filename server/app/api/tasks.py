@@ -156,9 +156,22 @@ async def _bump_expedition_progress(
     user_id: int | None = None,
     task_theme: str | None = None,
 ) -> dict | None:
-    """Incrementa expedición activa; si se completa, desbloquea marco en el nodo del user."""
+    """Incrementa el progreso del ámbito del usuario (nodo o personal).
+
+    - Con nodo: suma al progreso compartido del nodo.
+    - Sin nodo: suma solo a su progreso personal.
+    - Expedition.current_value sigue como agregado global (admin/métricas).
+    """
     from datetime import datetime, timezone
     from app.db.models import Expedition, Node, NodeMember
+    from app.services.campaigns import (
+        bump_user_contribution,
+        get_or_create_scope_progress,
+        _user_node_id,
+    )
+
+    if not user_id:
+        return None
 
     payload = task_payload
     if isinstance(payload, str):
@@ -173,52 +186,73 @@ async def _bump_expedition_progress(
         return None
 
     now = datetime.now(timezone.utc).replace(tzinfo=None)
-    # Campaña del usuario (una a la vez); si no tiene ninguna en marcha, se le asigna
-    exp = await get_user_campaign(db, user_id) if user_id else None
+    exp = await get_user_campaign(db, user_id)
     if not exp:
         return None
-    # Solo cuentan las tareas de la temática y del tipo de esa campaña
     if exp.theme and exp.theme != task_theme:
         return None
     if exp.task_type and exp.task_type != task_type:
         return None
 
-    exp.current_value = int(exp.current_value or 0) + 1
-    celebration = None
+    node_id = await _user_node_id(db, user_id)
+    if node_id is not None:
+        scope = await get_or_create_scope_progress(
+            db, expedition_id=exp.id, node_id=node_id
+        )
+    else:
+        scope = await get_or_create_scope_progress(
+            db, expedition_id=exp.id, user_id=user_id
+        )
 
-    if exp.current_value >= exp.goal_value and exp.completed_at is None:
-        exp.completed_at = now
+    scope.current_value = int(scope.current_value or 0) + 1
+    scope.updated_at = now
+    await bump_user_contribution(
+        db, expedition_id=exp.id, user_id=user_id, node_id=node_id
+    )
+
+    # Agregado global (no es el progreso que ve el usuario)
+    exp.current_value = int(exp.current_value or 0) + 1
+
+    celebration = None
+    just_completed_scope = (
+        scope.current_value >= exp.goal_value and scope.completed_at is None
+    )
+    if just_completed_scope:
+        scope.completed_at = now
         celebration = {
             "expedition_slug": exp.slug,
             "expedition_name": exp.name,
             "reward_frame": exp.reward_frame,
             "reward_badge_id": exp.reward_badge_id,
             "just_completed": True,
+            "scope": "node" if node_id is not None else "personal",
+            "scope_current_value": scope.current_value,
+            "goal_value": exp.goal_value,
         }
-        if user_id and exp.reward_frame:
-            mem = await db.execute(
-                select(NodeMember).where(NodeMember.user_id == user_id).limit(1)
-            )
-            membership = mem.scalar_one_or_none()
-            if membership:
-                node_r = await db.execute(select(Node).where(Node.id == membership.node_id))
-                node = node_r.scalar_one_or_none()
-                if node:
-                    frames = []
-                    if node.unlocked_frames:
-                        try:
-                            frames = json.loads(node.unlocked_frames)
-                        except Exception:
-                            frames = []
-                    if not isinstance(frames, list):
+        # Marco en el nodo solo si el ámbito es de nodo
+        if node_id is not None and exp.reward_frame:
+            node_r = await db.execute(select(Node).where(Node.id == node_id))
+            node = node_r.scalar_one_or_none()
+            if node:
+                frames = []
+                if node.unlocked_frames:
+                    try:
+                        frames = json.loads(node.unlocked_frames)
+                    except Exception:
                         frames = []
-                    if exp.reward_frame not in frames:
-                        frames.append(exp.reward_frame)
-                        node.unlocked_frames = json.dumps(frames)
-                    if not node.logo_frame:
-                        node.logo_frame = exp.reward_frame
-                    celebration["node_id"] = node.id
-                    celebration["unlocked_frame"] = exp.reward_frame
+                if not isinstance(frames, list):
+                    frames = []
+                if exp.reward_frame not in frames:
+                    frames.append(exp.reward_frame)
+                    node.unlocked_frames = json.dumps(frames)
+                if not node.logo_frame:
+                    node.logo_frame = exp.reward_frame
+                celebration["node_id"] = node.id
+                celebration["unlocked_frame"] = exp.reward_frame
+
+        # Marca global completada la primera vez que *algún* ámbito llega a la meta
+        if exp.completed_at is None:
+            exp.completed_at = now
 
     await db.commit()
     return celebration

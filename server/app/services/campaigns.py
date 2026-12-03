@@ -13,11 +13,11 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, and_, delete
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import Expedition, ExpeditionParticipant
+from app.db.models import Expedition, ExpeditionParticipant, ExpeditionContribution, ExpeditionScopeProgress, NodeMember
 
 
 def _now() -> datetime:
@@ -97,3 +97,186 @@ async def get_user_campaign(
         return await get_user_campaign(db, user_id, assign=False)
     await db.refresh(chosen)
     return chosen
+
+async def _user_node_id(db: AsyncSession, user_id: int) -> int | None:
+    row = await db.execute(
+        select(NodeMember.node_id).where(NodeMember.user_id == user_id).limit(1)
+    )
+    return row.scalar_one_or_none()
+
+
+async def get_or_create_scope_progress(
+    db: AsyncSession,
+    *,
+    expedition_id: int,
+    node_id: int | None = None,
+    user_id: int | None = None,
+) -> ExpeditionScopeProgress:
+    """Ámbito nodo XOR usuario personal."""
+    if (node_id is None) == (user_id is None):
+        raise ValueError("Indica exactamente uno de node_id o user_id")
+
+    q = select(ExpeditionScopeProgress).where(
+        ExpeditionScopeProgress.expedition_id == expedition_id
+    )
+    if node_id is not None:
+        q = q.where(ExpeditionScopeProgress.node_id == node_id)
+    else:
+        q = q.where(
+            ExpeditionScopeProgress.user_id == user_id,
+            ExpeditionScopeProgress.node_id.is_(None),
+        )
+    existing = (await db.execute(q)).scalar_one_or_none()
+    if existing:
+        return existing
+
+    now = _now()
+    row = ExpeditionScopeProgress(
+        expedition_id=expedition_id,
+        node_id=node_id,
+        user_id=user_id if node_id is None else None,
+        current_value=0,
+        updated_at=now,
+    )
+    db.add(row)
+    await db.flush()
+    return row
+
+
+async def get_scope_progress_for_user(
+    db: AsyncSession, expedition_id: int, user_id: int
+) -> ExpeditionScopeProgress | None:
+    """Progreso visible: del nodo si pertenece a uno; si no, el personal."""
+    node_id = await _user_node_id(db, user_id)
+    q = select(ExpeditionScopeProgress).where(
+        ExpeditionScopeProgress.expedition_id == expedition_id
+    )
+    if node_id is not None:
+        q = q.where(ExpeditionScopeProgress.node_id == node_id)
+    else:
+        q = q.where(
+            ExpeditionScopeProgress.user_id == user_id,
+            ExpeditionScopeProgress.node_id.is_(None),
+        )
+    return (await db.execute(q)).scalar_one_or_none()
+
+
+async def bump_user_contribution(
+    db: AsyncSession,
+    *,
+    expedition_id: int,
+    user_id: int,
+    node_id: int | None,
+) -> None:
+    now = _now()
+    q = select(ExpeditionContribution).where(
+        ExpeditionContribution.expedition_id == expedition_id,
+        ExpeditionContribution.user_id == user_id,
+    )
+    if node_id is None:
+        q = q.where(ExpeditionContribution.node_id.is_(None))
+    else:
+        q = q.where(ExpeditionContribution.node_id == node_id)
+
+    row = (await db.execute(q)).scalar_one_or_none()
+    if row:
+        row.amount = int(row.amount or 0) + 1
+        row.updated_at = now
+    else:
+        db.add(
+            ExpeditionContribution(
+                expedition_id=expedition_id,
+                user_id=user_id,
+                node_id=node_id,
+                amount=1,
+                updated_at=now,
+            )
+        )
+
+
+async def contribution_amount(
+    db: AsyncSession,
+    *,
+    expedition_id: int,
+    user_id: int,
+    node_id: int | None,
+) -> int:
+    q = select(ExpeditionContribution.amount).where(
+        ExpeditionContribution.expedition_id == expedition_id,
+        ExpeditionContribution.user_id == user_id,
+    )
+    if node_id is None:
+        q = q.where(ExpeditionContribution.node_id.is_(None))
+    else:
+        q = q.where(ExpeditionContribution.node_id == node_id)
+    val = (await db.execute(q)).scalar_one_or_none()
+    return int(val or 0)
+
+
+async def on_user_join_node(db: AsyncSession, user_id: int, node_id: int) -> None:
+    """Regla 1: al entrar en un nodo se pierde el progreso personal de campañas en marcha."""
+    running = await running_campaigns(db)
+    if not running:
+        return
+    exp_ids = [e.id for e in running]
+    await db.execute(
+        delete(ExpeditionScopeProgress).where(
+            ExpeditionScopeProgress.user_id == user_id,
+            ExpeditionScopeProgress.node_id.is_(None),
+            ExpeditionScopeProgress.expedition_id.in_(exp_ids),
+        )
+    )
+    # Las aportaciones personales de campañas en marcha también se descartan
+    await db.execute(
+        delete(ExpeditionContribution).where(
+            ExpeditionContribution.user_id == user_id,
+            ExpeditionContribution.node_id.is_(None),
+            ExpeditionContribution.expedition_id.in_(exp_ids),
+        )
+    )
+
+
+async def on_user_leave_node(db: AsyncSession, user_id: int, node_id: int) -> None:
+    """Regla 2: progreso personal = aportación en el nodo (+ seguirá sumando en solitario).
+
+    El progreso del nodo no se reduce.
+    """
+    running = await running_campaigns(db)
+    now = _now()
+    for exp in running:
+        amount = await contribution_amount(
+            db, expedition_id=exp.id, user_id=user_id, node_id=node_id
+        )
+        if amount <= 0:
+            continue
+        personal = await get_or_create_scope_progress(
+            db, expedition_id=exp.id, user_id=user_id
+        )
+        # Parte con la aportación hecha en el nodo (no se apila con un personal previo:
+        # al unirse se borró; si re-entra y sale otra vez, se sobrescribe con la
+        # aportación de *esta* estancia en el nodo).
+        personal.current_value = amount
+        personal.updated_at = now
+        if personal.current_value >= exp.goal_value and personal.completed_at is None:
+            personal.completed_at = now
+
+        # Registrar esa cantidad como aportación personal inicial
+        q = select(ExpeditionContribution).where(
+            ExpeditionContribution.expedition_id == exp.id,
+            ExpeditionContribution.user_id == user_id,
+            ExpeditionContribution.node_id.is_(None),
+        )
+        pers_c = (await db.execute(q)).scalar_one_or_none()
+        if pers_c:
+            pers_c.amount = amount
+            pers_c.updated_at = now
+        else:
+            db.add(
+                ExpeditionContribution(
+                    expedition_id=exp.id,
+                    user_id=user_id,
+                    node_id=None,
+                    amount=amount,
+                    updated_at=now,
+                )
+            )

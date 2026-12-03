@@ -9,14 +9,25 @@ from app.db.database import get_db
 from app.core.security import decode_token
 from app.db.models import Expedition, User
 from app.schemas.expedition import ExpeditionOut
-from app.services.campaigns import get_user_campaign
+from app.services.campaigns import get_user_campaign, get_scope_progress_for_user
 
 router = APIRouter()
 
 
-def _to_out(e: Expedition) -> ExpeditionOut:
+def _to_out(
+    e: Expedition,
+    *,
+    scoped_current: int | None = None,
+    scoped_completed_at=None,
+) -> ExpeditionOut:
     goal = max(e.goal_value, 1)
-    progress = min(e.current_value / goal, 1.0)
+    current = e.current_value if scoped_current is None else scoped_current
+    progress = min(current / goal, 1.0)
+    completed_at = scoped_completed_at if scoped_current is not None else e.completed_at
+    is_completed = (
+        (completed_at is not None)
+        or (current >= e.goal_value)
+    )
     return ExpeditionOut(
         id=e.id,
         slug=e.slug,
@@ -24,15 +35,15 @@ def _to_out(e: Expedition) -> ExpeditionOut:
         description=e.description,
         task_type=e.task_type,
         goal_value=e.goal_value,
-        current_value=e.current_value,
+        current_value=current,
         progress=progress,
         reward_frame=e.reward_frame,
         reward_badge_id=e.reward_badge_id,
         starts_at=e.starts_at,
         ends_at=e.ends_at,
-        completed_at=e.completed_at,
+        completed_at=completed_at,
         is_active=e.is_active,
-        is_completed=e.completed_at is not None or e.current_value >= e.goal_value,
+        is_completed=is_completed,
     )
 
 
@@ -69,7 +80,15 @@ async def get_current_expedition(
     if user is not None:
         campaign = await get_user_campaign(db, user.id)
         if campaign:
-            return _to_out(campaign)
+            scope = await get_scope_progress_for_user(db, campaign.id, user.id)
+            if scope is not None:
+                return _to_out(
+                    campaign,
+                    scoped_current=scope.current_value,
+                    scoped_completed_at=scope.completed_at,
+                )
+            # Aún no ha validado ninguna tarea en este ámbito
+            return _to_out(campaign, scoped_current=0, scoped_completed_at=None)
 
     now = datetime.now(timezone.utc).replace(tzinfo=None)
     result = await db.execute(

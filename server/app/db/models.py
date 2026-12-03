@@ -253,3 +253,44 @@ class ExpeditionParticipant(Base):
     __table_args__ = (
         UniqueConstraint("user_id", "expedition_id", name="uq_user_expedition_participant"),
     )
+
+class ExpeditionScopeProgress(Base):
+    """Progreso de campaña por ámbito: nodo (compartido) o usuario sin nodo (personal)."""
+    __tablename__ = "expedition_scope_progress"
+
+    id = Column(Integer, primary_key=True, index=True)
+    expedition_id = Column(Integer, ForeignKey("expeditions.id"), nullable=False, index=True)
+    # Exactamente uno de los dos (nodo XOR usuario personal):
+    node_id = Column(Integer, ForeignKey("nodes.id"), nullable=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=True, index=True)
+    current_value = Column(Integer, nullable=False, default=0)
+    completed_at = Column(DateTime, nullable=True)
+    updated_at = Column(DateTime, nullable=False, default=utcnow)
+
+    __table_args__ = (
+        # Unicidad por ámbito (índices parciales en la migración)
+    )
+
+
+class ExpeditionContribution(Base):
+    """Aportación de un usuario a una campaña (en un nodo o en modo personal).
+
+    Sirve para, al salir del nodo, transferir su aportación al progreso personal
+    sin restar del contador del nodo.
+    """
+    __tablename__ = "expedition_contributions"
+
+    id = Column(Integer, primary_key=True, index=True)
+    expedition_id = Column(Integer, ForeignKey("expeditions.id"), nullable=False, index=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    # null = aportación hecha sin nodo (personal)
+    node_id = Column(Integer, ForeignKey("nodes.id"), nullable=True, index=True)
+    amount = Column(Integer, nullable=False, default=0)
+    updated_at = Column(DateTime, nullable=False, default=utcnow)
+
+    __table_args__ = (
+        UniqueConstraint(
+            "expedition_id", "user_id", "node_id",
+            name="uq_exp_contrib_exp_user_node",
+        ),
+    )

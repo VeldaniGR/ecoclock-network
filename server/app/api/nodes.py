@@ -13,6 +13,7 @@ from sqlalchemy.orm import selectinload
 from app.api.auth import get_current_user
 from app.db.database import get_db
 from app.db.models import User, Node, NodeMember, NodeJoinRequest, Credit, Result, Task
+from app.services.campaigns import on_user_join_node, on_user_leave_node
 from app.schemas.node import (
     NodeUpdate,
     NodeCreate,
@@ -171,6 +172,7 @@ async def join_by_code(
     member = NodeMember(node_id=node.id, user_id=current_user.id, role="member")
     node.member_count += 1
     db.add(member)
+    await on_user_join_node(db, current_user.id, node.id)
     await db.commit()
     await db.refresh(node)
 
@@ -284,6 +286,7 @@ async def accept_request(
     node = node_result.scalar_one()
     node.member_count += 1
     db.add(member)
+    await on_user_join_node(db, req.user_id, node_id)
     await db.commit()
     return {"detail": "Solicitud aceptada"}
 
@@ -346,6 +349,8 @@ async def leave_node(
         )
 
     node.member_count = max(0, node.member_count - 1)
+    # Transferir aportación de nodo → progreso personal (campañas en marcha)
+    await on_user_leave_node(db, current_user.id, node_id)
     await db.delete(membership)
     await db.commit()
     return {"detail": "Has salido del nodo"}
@@ -403,6 +408,7 @@ async def kick_member(
 
     node = membership.node
     node.member_count = max(0, node.member_count - 1)
+    await on_user_leave_node(db, user_id, node_id)
     await db.delete(target)
     await db.commit()
     return {"detail": "Miembro expulsado"}
