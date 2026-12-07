@@ -58,6 +58,11 @@
     details { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 0.7rem 1rem; margin: 0.6rem 0; }
     summary { cursor: pointer; font-weight: 600; }
     footer { margin-top: 2.5rem; color: var(--dim); font-size: 0.9rem; }
+    #hashResult { font-weight: 600; overflow-wrap: anywhere; }
+    #hashResult.ok { color: var(--ok); }
+    #hashResult.bad { color: var(--hl); }
+    input[type="file"] { max-width: 100%; font: inherit; color: var(--text); }
+    td .hash { display: inline-block; }
     a { color: var(--accent); }
 
     /* Ilustraciones: colores heredados del tema */
@@ -82,17 +87,27 @@
 
     <section class="box warn" aria-labelledby="antes">
       <h3 id="antes">Antes de nada: comprueba que es la versión oficial</h3>
-      <p>Descarga siempre desde <strong>download.ecoclock.org</strong> y no desde enlaces que te lleguen por mensaje. Si un archivo coincide con esta huella, es el nuestro y nadie lo ha modificado por el camino.</p>
+      <p>Descarga siempre desde <strong>download.ecoclock.org</strong> y no desde enlaces que te lleguen por mensaje. Cada archivo oficial tiene una <strong>huella (SHA-256)</strong>: una cadena de 64 caracteres que cambia por completo si el archivo se modifica. Si la huella de tu descarga coincide con la publicada, es el archivo original.</p>
+
       <table>
-        <thead><tr><th>Archivo</th><th>Huella SHA-256</th></tr></thead>
-        <tbody>
-          <tr><td>Eco’clock GUI para Windows (el .zip)</td><td><span class="hash" data-hash="windows">pendiente de publicar</span></td></tr>
-          <tr><td>Android: el .apk de dentro del .zip (para usuarios avanzados)</td><td><span class="hash" data-hash="android">pendiente de publicar</span></td></tr>
-        </tbody>
+        <thead><tr><th>Archivo (últimas versiones)</th><th>Huella SHA-256</th></tr></thead>
+        <tbody id="hashBody"><tr><td colspan="2">Cargando huellas…</td></tr></tbody>
       </table>
-      <p><strong>En Windows</strong>, abre PowerShell en la carpeta de descargas y escribe (cambia el nombre por el de tu archivo):</p>
-      <p><code>Get-FileHash .\NOMBRE-DEL-ARCHIVO.zip -Algorithm SHA256</code></p>
-      <p>El resultado debe ser idéntico a la tabla. Si no coincide, <strong>no lo instales</strong> y avísanos.</p>
+      <p class="skip" id="hashNote"></p>
+
+      <h3 style="margin-top:1rem">Comprueba tu descarga</h3>
+      <p><strong>Opción A, desde esta página</strong> (en Windows, Android, Linux o Mac, sin instalar nada): elige el archivo que has descargado. El cálculo se hace en tu propio equipo y el archivo no se envía a ningún sitio.</p>
+      <p><input type="file" id="hashFile" aria-label="Archivo descargado para comprobar" /></p>
+      <p id="hashResult" role="status"></p>
+
+      <details>
+        <summary>Opción B: con un comando</summary>
+        <p><strong>Windows (PowerShell):</strong> <code>Get-FileHash .\NOMBRE-DEL-ARCHIVO.zip -Algorithm SHA256</code></p>
+        <p><strong>Windows (Símbolo del sistema):</strong> <code>certutil -hashfile NOMBRE-DEL-ARCHIVO.zip SHA256</code></p>
+        <p><strong>Linux:</strong> <code>sha256sum NOMBRE-DEL-ARCHIVO.zip</code> &nbsp;·&nbsp; <strong>Mac:</strong> <code>shasum -a 256 NOMBRE-DEL-ARCHIVO.zip</code></p>
+        <p>Sustituye el nombre por el de tu archivo y ejecútalo en la carpeta donde lo descargaste. Da igual si las letras salen en mayúsculas o minúsculas.</p>
+      </details>
+      <p class="skip">Si la huella <strong>no coincide</strong>, no instales el archivo: bórralo, vuelve a descargarlo desde download.ecoclock.org y avísanos si sigue sin coincidir.</p>
     </section>
 
     <h2>¿Por qué salen estos avisos?</h2>
@@ -267,6 +282,78 @@
 
       tabs.forEach(function (t) {
         t.addEventListener("click", function () { show(t.id.replace("tab-", "")); });
+      });
+
+      // ----- Huellas SHA-256 de la última versión (las calcula GitHub al subir cada archivo)
+      var REPO = "VeldaniGR/ecoclock-network";
+      var published = []; // { name, sha, tag }
+      var body = document.getElementById("hashBody");
+      var note = document.getElementById("hashNote");
+
+      function cell(text, cls) {
+        var td = document.createElement("td");
+        if (cls) { var span = document.createElement("span"); span.className = cls; span.textContent = text; td.appendChild(span); }
+        else td.textContent = text;
+        return td;
+      }
+
+      function showFallback() {
+        body.textContent = "";
+        var tr = document.createElement("tr");
+        var td = document.createElement("td");
+        td.colSpan = 2;
+        td.appendChild(document.createTextNode("No se han podido cargar las huellas ahora mismo. Consúltalas en la "));
+        var a = document.createElement("a");
+        a.href = "https://github.com/" + REPO + "/releases";
+        a.textContent = "página de versiones";
+        td.appendChild(a);
+        td.appendChild(document.createTextNode(", donde GitHub muestra el SHA-256 junto a cada archivo."));
+        tr.appendChild(td);
+        body.appendChild(tr);
+      }
+
+      fetch("https://api.github.com/repos/" + REPO + "/releases?per_page=3", { headers: { Accept: "application/vnd.github+json" } })
+        .then(function (r) { if (!r.ok) throw new Error("http " + r.status); return r.json(); })
+        .then(function (list) {
+          body.textContent = "";
+          (Array.isArray(list) ? list : []).filter(function (rel) { return !rel.draft; }).forEach(function (rel) {
+            (rel.assets || []).forEach(function (asset) {
+              var m = /^sha256:([0-9a-f]{64})$/i.exec(asset.digest || "");
+              if (!m) return;
+              published.push({ name: String(asset.name), sha: m[1].toLowerCase(), tag: String(rel.tag_name || "") });
+              var tr = document.createElement("tr");
+              tr.appendChild(cell(String(asset.name) + " (" + String(rel.tag_name || "") + ")"));
+              tr.appendChild(cell(m[1].toLowerCase(), "hash"));
+              body.appendChild(tr);
+            });
+          });
+          if (!published.length) { showFallback(); return; }
+          note.textContent = "Se muestran las últimas versiones. Las huellas las calcula GitHub al subir cada archivo.";
+        })
+        .catch(showFallback);
+
+      // ----- Comprobar un archivo en el navegador (no se sube a ningún sitio)
+      var fileInput = document.getElementById("hashFile");
+      var result = document.getElementById("hashResult");
+
+      function say(text, cls) { result.textContent = text; result.className = cls || ""; }
+
+      fileInput.addEventListener("change", function () {
+        var file = fileInput.files && fileInput.files[0];
+        if (!file) return;
+        if (!(window.crypto && crypto.subtle)) { say("Tu navegador no permite calcular la huella aquí. Usa la opción B.", "bad"); return; }
+        if (file.size > 600 * 1024 * 1024) { say("El archivo es muy grande para comprobarlo en el navegador. Usa la opción B.", "bad"); return; }
+        say("Calculando…");
+        file.arrayBuffer()
+          .then(function (buf) { return crypto.subtle.digest("SHA-256", buf); })
+          .then(function (digest) {
+            var hex = Array.prototype.map.call(new Uint8Array(digest), function (b) { return ("0" + b.toString(16)).slice(-2); }).join("");
+            var hit = published.filter(function (p) { return p.sha === hex; })[0];
+            if (hit) say("✓ Coincide con " + hit.name + " (versión " + hit.tag + "). Es el archivo oficial.", "ok");
+            else if (!published.length) say("Huella de tu archivo: " + hex + ". No he podido cargar las publicadas para compararla.", "");
+            else say("✗ No coincide con ninguna huella publicada. No lo instales. Huella de tu archivo: " + hex, "bad");
+          })
+          .catch(function () { say("No se pudo leer el archivo.", "bad"); });
       });
 
       // Elegir la pestaña según el enlace (#android) o el sistema del visitante
