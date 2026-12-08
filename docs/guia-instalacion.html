@@ -78,42 +78,69 @@
     .arrowhead { fill: var(--hl); }
     .on { fill: var(--ok); }
     .off { fill: var(--dlg-dim); }
+
+    /* ===== i18n ===== */
+    .top .topin { max-width: 860px; margin: 0 auto; padding: 0.8rem 1.1rem 0; display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+    .top a { font-size: 0.92rem; }
+    .lang-switcher select { font: inherit; font-size: 0.85rem; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 0.3rem 0.5rem; cursor: pointer; max-width: 9rem; }
+    .lang-switcher select:focus-visible { outline: 3px solid var(--warm); outline-offset: 2px; }
+    th, td { text-align: start; }
+    code, .hash { direction: ltr; unicode-bidi: isolate; }
+    figure svg { direction: ltr; }
+    [dir="rtl"] ol.steps > li { padding: 1rem 3.4rem 1.1rem 1.15rem; }
+    [dir="rtl"] ol.steps > li::before { left: auto; right: 1rem; }
+    html[lang="zh"] body { font-family: system-ui, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif; }
+    html[lang="ja"] body { font-family: system-ui, "Hiragino Sans", "Yu Gothic", "Meiryo", "Noto Sans CJK JP", sans-serif; }
+    html[lang="ar"] body { font-family: system-ui, "Segoe UI", Tahoma, "Noto Naskh Arabic", Arial, sans-serif; }
+    html[lang="zh"] h1, html[lang="zh"] h2, html[lang="ja"] h1, html[lang="ja"] h2, html[lang="ar"] h1, html[lang="ar"] h2 { font-family: inherit; }
   </style>
 </head>
 <body>
+  <header class="top"><div class="topin">
+    <a href="." data-i18n="back">← Volver a descargas</a>
+    <label class="lang-switcher"><select id="lang-select" aria-label="Idioma / Language">
+      <option value="ca" lang="ca">Català</option><option value="es" lang="es" selected>Español</option>
+      <option value="eu" lang="eu">Euskera</option><option value="en" lang="en">English</option>
+      <option value="fr" lang="fr">Français</option><option value="de" lang="de">Deutsch</option>
+      <option value="it" lang="it">Italiano</option><option value="pt" lang="pt">Português</option>
+      <option value="zh" lang="zh">中文</option><option value="ja" lang="ja">日本語</option>
+      <option value="ru" lang="ru">Русский</option><option value="ar" lang="ar">العربية</option>
+    </select></label>
+  </div></header>
+
   <main class="wrap">
-    <h1>Instalar Eco’clock</h1>
-    <p class="lead">Si tu antivirus o tu móvil te avisa al instalar, es normal en una aplicación nueva. Esta guía te explica por qué pasa y cómo continuar con seguridad.</p>
+    <h1 data-i18n="k01">Instalar Eco’clock</h1>
+    <p class="lead" data-i18n="k02">Si tu antivirus o tu móvil te avisa al instalar, es normal en una aplicación nueva. Esta guía te explica por qué pasa y cómo continuar con seguridad.</p>
 
     <section class="box warn" aria-labelledby="antes">
-      <h3 id="antes">Antes de nada: comprueba que es la versión oficial</h3>
-      <p>Descarga siempre desde <strong>download.ecoclock.org</strong> y no desde enlaces que te lleguen por mensaje. Cada archivo oficial tiene una <strong>huella (SHA-256)</strong>: una cadena de 64 caracteres que cambia por completo si el archivo se modifica. Si la huella de tu descarga coincide con la publicada, es el archivo original.</p>
+      <h3 id="antes" data-i18n="k03">Antes de nada: comprueba que es la versión oficial</h3>
+      <p data-i18n-html="k04">Descarga siempre desde <strong>download.ecoclock.org</strong> y no desde enlaces que te lleguen por mensaje. Cada archivo oficial tiene una <strong>huella (SHA-256)</strong>: una cadena de 64 caracteres que cambia por completo si el archivo se modifica. Si la huella de tu descarga coincide con la publicada, es el archivo original.</p>
 
       <table>
-        <thead><tr><th>Archivo (últimas versiones)</th><th>Huella SHA-256</th></tr></thead>
-        <tbody id="hashBody"><tr><td colspan="2">Cargando huellas…</td></tr></tbody>
+        <thead><tr><th data-i18n="k05">Archivo (últimas versiones)</th><th data-i18n="k06">Huella SHA-256</th></tr></thead>
+        <tbody id="hashBody"><tr><td colspan="2" data-i18n="k07">Cargando huellas…</td></tr></tbody>
       </table>
       <p class="skip" id="hashNote"></p>
 
-      <h3 style="margin-top:1rem">Comprueba tu descarga</h3>
-      <p><strong>Opción A, desde esta página</strong> (en Windows, Android, Linux o Mac, sin instalar nada): elige el archivo que has descargado. El cálculo se hace en tu propio equipo y el archivo no se envía a ningún sitio.</p>
-      <p><input type="file" id="hashFile" aria-label="Archivo descargado para comprobar" /></p>
+      <h3 style="margin-top:1rem" data-i18n="k08">Comprueba tu descarga</h3>
+      <p data-i18n-html="k09"><strong>Opción A, desde esta página</strong> (en Windows, Android, Linux o Mac, sin instalar nada): elige el archivo que has descargado. El cálculo se hace en tu propio equipo y el archivo no se envía a ningún sitio.</p>
+      <p><input type="file" id="hashFile" aria-label="Archivo descargado para comprobar" data-i18n-aria="k73" /></p>
       <p id="hashResult" role="status"></p>
 
       <details>
-        <summary>Opción B: con un comando</summary>
-        <p><strong>Windows (PowerShell):</strong> <code>Get-FileHash .\NOMBRE-DEL-ARCHIVO.zip -Algorithm SHA256</code></p>
-        <p><strong>Windows (Símbolo del sistema):</strong> <code>certutil -hashfile NOMBRE-DEL-ARCHIVO.zip SHA256</code></p>
-        <p><strong>Linux:</strong> <code>sha256sum NOMBRE-DEL-ARCHIVO.zip</code> &nbsp;·&nbsp; <strong>Mac:</strong> <code>shasum -a 256 NOMBRE-DEL-ARCHIVO.zip</code></p>
-        <p>Sustituye el nombre por el de tu archivo y ejecútalo en la carpeta donde lo descargaste. Da igual si las letras salen en mayúsculas o minúsculas.</p>
+        <summary data-i18n="k10">Opción B: con un comando</summary>
+        <p><strong>Windows (PowerShell):</strong> <code>Get-FileHash .\ecoclock.zip -Algorithm SHA256</code></p>
+        <p><strong>Windows (CMD):</strong> <code>certutil -hashfile ecoclock.zip SHA256</code></p>
+        <p><strong>Linux:</strong> <code>sha256sum ecoclock.zip</code> &nbsp;·&nbsp; <strong>Mac:</strong> <code>shasum -a 256 ecoclock.zip</code></p>
+        <p data-i18n="k11">Sustituye el nombre por el de tu archivo y ejecútalo en la carpeta donde lo descargaste. Da igual si las letras salen en mayúsculas o minúsculas.</p>
       </details>
-      <p class="skip">Si la huella <strong>no coincide</strong>, no instales el archivo: bórralo, vuelve a descargarlo desde download.ecoclock.org y avísanos si sigue sin coincidir.</p>
+      <p class="skip" data-i18n-html="k12">Si la huella <strong>no coincide</strong>, no instales el archivo: bórralo, vuelve a descargarlo desde download.ecoclock.org y avísanos si sigue sin coincidir.</p>
     </section>
 
-    <h2>¿Por qué salen estos avisos?</h2>
-    <p>Los sistemas de seguridad desconfían de los programas que casi nadie ha descargado todavía o que no están firmados por una empresa conocida. El aviso significa «no te conozco», no «esto es un virus». Por eso conviene seguir estos pasos solo cuando la descarga viene de la web oficial y la huella coincide.</p>
+    <h2 data-i18n="k13">¿Por qué salen estos avisos?</h2>
+    <p data-i18n="k14">Los sistemas de seguridad desconfían de los programas que casi nadie ha descargado todavía o que no están firmados por una empresa conocida. El aviso significa «no te conozco», no «esto es un virus». Por eso conviene seguir estos pasos solo cuando la descarga viene de la web oficial y la huella coincide.</p>
 
-    <div class="tabs" role="tablist" aria-label="Sistema operativo">
+    <div class="tabs" role="tablist" aria-label="Sistema operativo" data-i18n-aria="k74">
       <button class="tab" role="tab" id="tab-windows" aria-controls="panel-windows" aria-selected="true">Windows</button>
       <button class="tab" role="tab" id="tab-android" aria-controls="panel-android" aria-selected="false">Android</button>
     </div>
@@ -122,73 +149,73 @@
     <section id="panel-windows" role="tabpanel" aria-labelledby="tab-windows">
       <ol class="steps">
         <li>
-          <h3>Descarga el .zip</h3>
-          <p>En la página de descargas, pulsa <strong>Windows GUI</strong>: se baja un archivo <strong>.zip</strong> (algo como <code>ecoclock-gui-…-windows-x86_64.zip</code>) desde GitHub. Si tu navegador dice que el archivo «no se descarga habitualmente» o que puede ser peligroso, pulsa <strong>Conservar</strong> (Edge) o <strong>Conservar de todos modos</strong> (Chrome), siempre que vengas de download.ecoclock.org.</p>
+          <h3 data-i18n="k15">Descarga el .zip</h3>
+          <p data-i18n-html="k16">En la página de descargas, pulsa <strong>Windows GUI</strong>: se baja un archivo <strong>.zip</strong> (algo como <code>ecoclock-gui-…-windows-x86_64.zip</code>) desde GitHub. Si tu navegador dice que el archivo «no se descarga habitualmente» o que puede ser peligroso, pulsa <strong>Conservar</strong> (Edge) o <strong>Conservar de todos modos</strong> (Chrome), siempre que vengas de download.ecoclock.org.</p>
         </li>
         <li>
-          <h3>Desbloquea el .zip</h3>
-          <p>Pulsa con el botón derecho sobre el .zip descargado → <strong>Propiedades</strong>. Abajo, en «Seguridad», marca <strong>Desbloquear</strong> y pulsa <strong>Aceptar</strong>. Hazlo <em>antes</em> de extraerlo: si no, todos los archivos de dentro heredan el bloqueo.</p>
-          <p class="skip">Si no ves esa casilla, el archivo ya está desbloqueado: pasa al siguiente paso.</p>
+          <h3 data-i18n="k17">Desbloquea el .zip</h3>
+          <p data-i18n-html="k18">Pulsa con el botón derecho sobre el .zip descargado → <strong>Propiedades</strong>. Abajo, en «Seguridad», marca <strong>Desbloquear</strong> y pulsa <strong>Aceptar</strong>. Hazlo <em>antes</em> de extraerlo: si no, todos los archivos de dentro heredan el bloqueo.</p>
+          <p class="skip" data-i18n="k19">Si no ves esa casilla, el archivo ya está desbloqueado: pasa al siguiente paso.</p>
           <figure>
-            <svg viewBox="0 0 420 170" role="img" aria-label="Ventana de propiedades con la casilla Desbloquear marcada">
+            <svg viewBox="0 0 420 170" role="img" aria-label="Ventana de propiedades con la casilla Desbloquear marcada" data-i18n-aria="k75">
               <rect class="dlg" x="1" y="1" width="418" height="168" rx="8"/>
               <rect class="bar" x="1" y="1" width="418" height="28" rx="8"/>
-              <text class="tw" x="14" y="20">Propiedades: Eco’clock</text>
-              <text class="t" x="18" y="58">Tipo de archivo: Aplicación</text>
-              <text class="d" x="18" y="78">Ubicación: Descargas</text>
+              <text class="tw" x="14" y="20" data-i18n="k20">Propiedades: Eco’clock</text>
+              <text class="t" x="18" y="58" data-i18n="k21">Tipo de archivo: Aplicación</text>
+              <text class="d" x="18" y="78" data-i18n="k22">Ubicación: Descargas</text>
               <line x1="18" y1="94" x2="402" y2="94" stroke="var(--border)"/>
-              <text class="t" x="18" y="116">Seguridad:</text>
-              <text class="d" x="104" y="116">Este archivo viene de otro equipo y</text>
-              <text class="d" x="104" y="131">puede estar bloqueado.</text>
+              <text class="t" x="18" y="116" data-i18n="k23">Seguridad:</text>
+              <text class="d" x="104" y="116" data-i18n="k24">Este archivo viene de otro equipo y</text>
+              <text class="d" x="104" y="131" data-i18n="k25">puede estar bloqueado.</text>
               <rect x="104" y="140" width="16" height="16" rx="3" fill="var(--dlg)" stroke="var(--dlg-dim)"/>
               <path d="M107 148 l4 4 l7 -9" stroke="var(--ok)" stroke-width="2.5" fill="none"/>
-              <text class="t" x="128" y="153">Desbloquear</text>
+              <text class="t" x="128" y="153" data-i18n="k26">Desbloquear</text>
               <rect class="hl" x="98" y="136" width="130" height="24" rx="6"/>
             </svg>
-            <figcaption>Ilustración orientativa: los textos cambian según tu versión de Windows.</figcaption>
+            <figcaption data-i18n="k27">Ilustración orientativa: los textos cambian según tu versión de Windows.</figcaption>
           </figure>
         </li>
         <li>
-          <h3>Extrae el .zip y abre el programa</h3>
-          <p>Botón derecho sobre el .zip → <strong>Extraer todo…</strong> y elige una carpeta. No ejecutes el programa desde dentro del .zip. Abre la carpeta extraída y haz doble clic en el archivo <strong>.exe</strong> de Eco’clock.</p>
+          <h3 data-i18n="k28">Extrae el .zip y abre el programa</h3>
+          <p data-i18n-html="k29">Botón derecho sobre el .zip → <strong>Extraer todo…</strong> y elige una carpeta. No ejecutes el programa desde dentro del .zip. Abre la carpeta extraída y haz doble clic en el archivo <strong>.exe</strong> de Eco’clock.</p>
         </li>
         <li>
-          <h3>Si aparece «Windows protegió su PC»</h3>
-          <p>Es el filtro SmartScreen. Pulsa <strong>Más información</strong> y, después, <strong>Ejecutar de todas formas</strong>.</p>
+          <h3 data-i18n="k30">Si aparece «Windows protegió su PC»</h3>
+          <p data-i18n-html="k31">Es el filtro SmartScreen. Pulsa <strong>Más información</strong> y, después, <strong>Ejecutar de todas formas</strong>.</p>
           <figure>
-            <svg viewBox="0 0 420 200" role="img" aria-label="Aviso de Windows con el enlace Más información resaltado">
+            <svg viewBox="0 0 420 200" role="img" aria-label="Aviso de Windows con el enlace Más información resaltado" data-i18n-aria="k76">
               <rect class="dlg" x="1" y="1" width="418" height="198" rx="8"/>
               <rect class="bar" x="1" y="1" width="418" height="70" rx="8"/>
-              <text class="tw" x="18" y="34" style="font-size:17px">Windows protegió su PC</text>
-              <text class="tw" x="18" y="56" style="font-weight:400;font-size:12px">Microsoft Defender SmartScreen impidió el inicio de una aplicación no reconocida.</text>
-              <text class="t" x="18" y="96" style="text-decoration:underline">Más información</text>
+              <text class="tw" x="18" y="34" style="font-size:17px" data-i18n="k32">Windows protegió su PC</text>
+              <text class="tw" x="18" y="56" style="font-weight:400;font-size:12px" data-i18n="k33">Microsoft Defender SmartScreen impidió el inicio de una aplicación no reconocida.</text>
+              <text class="t" x="18" y="96" style="text-decoration:underline" data-i18n="k34">Más información</text>
               <rect class="hl" x="12" y="82" width="112" height="22" rx="5"/>
               <rect class="btn" x="276" y="150" width="124" height="30" rx="4"/>
-              <text class="t" x="300" y="170">No ejecutar</text>
+              <text class="t" x="300" y="170" data-i18n="k35">No ejecutar</text>
             </svg>
-            <figcaption>Paso A: pulsa «Más información».</figcaption>
+            <figcaption data-i18n="k36">Paso A: pulsa «Más información».</figcaption>
           </figure>
           <figure>
-            <svg viewBox="0 0 420 200" role="img" aria-label="Aviso de Windows con el botón Ejecutar de todas formas resaltado">
+            <svg viewBox="0 0 420 200" role="img" aria-label="Aviso de Windows con el botón Ejecutar de todas formas resaltado" data-i18n-aria="k77">
               <rect class="dlg" x="1" y="1" width="418" height="198" rx="8"/>
               <rect class="bar" x="1" y="1" width="418" height="70" rx="8"/>
-              <text class="tw" x="18" y="34" style="font-size:17px">Windows protegió su PC</text>
-              <text class="t" x="18" y="96">Aplicación: Eco’clock</text>
-              <text class="t" x="18" y="116">Editor: Editor desconocido</text>
+              <text class="tw" x="18" y="34" style="font-size:17px" data-i18n="k32">Windows protegió su PC</text>
+              <text class="t" x="18" y="96" data-i18n="k37">Aplicación: Eco’clock</text>
+              <text class="t" x="18" y="116" data-i18n="k38">Editor: Editor desconocido</text>
               <rect class="btn" x="150" y="150" width="140" height="30" rx="4"/>
-              <text class="t" x="160" y="170">Ejecutar de todas formas</text>
+              <text class="t" x="160" y="170" data-i18n="k39">Ejecutar de todas formas</text>
               <rect class="hl" x="144" y="145" width="152" height="40" rx="7"/>
               <rect class="btnp" x="300" y="150" width="100" height="30" rx="4"/>
-              <text class="tw" x="316" y="170">No ejecutar</text>
+              <text class="tw" x="316" y="170" data-i18n="k35">No ejecutar</text>
             </svg>
-            <figcaption>Paso B: aparece el botón «Ejecutar de todas formas».</figcaption>
+            <figcaption data-i18n="k40">Paso B: aparece el botón «Ejecutar de todas formas».</figcaption>
           </figure>
         </li>
         <li>
-          <h3>Si el antivirus lo bloquea o lo manda a cuarentena</h3>
-          <p>Con Microsoft Defender: abre <strong>Seguridad de Windows</strong> → <strong>Protección contra virus y amenazas</strong> → <strong>Historial de protección</strong>. Selecciona el elemento de Eco’clock → <strong>Acciones</strong> → <strong>Permitir en el dispositivo</strong> (o <strong>Restaurar</strong>).</p>
-          <p>Con otro antivirus, busca «excepciones» o «exclusiones» y añade la carpeta de Eco’clock.</p>
-          <p class="skip"><strong>Haz esto solo si la huella coincide</strong> con la de la tabla de arriba. Si no coincide, no permitas el archivo.</p>
+          <h3 data-i18n="k41">Si el antivirus lo bloquea o lo manda a cuarentena</h3>
+          <p data-i18n-html="k42">Con Microsoft Defender: abre <strong>Seguridad de Windows</strong> → <strong>Protección contra virus y amenazas</strong> → <strong>Historial de protección</strong>. Selecciona el elemento de Eco’clock → <strong>Acciones</strong> → <strong>Permitir en el dispositivo</strong> (o <strong>Restaurar</strong>).</p>
+          <p data-i18n="k43">Con otro antivirus, busca «excepciones» o «exclusiones» y añade la carpeta de Eco’clock.</p>
+          <p class="skip" data-i18n-html="k44"><strong>Haz esto solo si la huella coincide</strong> con la de la tabla de arriba. Si no coincide, no permitas el archivo.</p>
         </li>
       </ol>
     </section>
@@ -197,96 +224,171 @@
     <section id="panel-android" role="tabpanel" aria-labelledby="tab-android" hidden>
       <ol class="steps">
         <li>
-          <h3>Descarga el .apk y extráelo del .zip</h3>
-          <p>En la página de descargas, elige <strong>Android APK (release)</strong>; el «debug» es solo para pruebas. Se baja un archivo <strong>.zip</strong>. Si el navegador dice que «este tipo de archivo puede dañar tu dispositivo», pulsa <strong>Descargar de todos modos</strong>, siempre que vengas de download.ecoclock.org.</p>
-          <p>Abre la app <strong>Archivos</strong>, pulsa el .zip y elige <strong>Extraer</strong>: dentro está el archivo <strong>.apk</strong>.</p>
+          <h3 data-i18n="k45">Descarga el .apk y extráelo del .zip</h3>
+          <p data-i18n-html="k46">En la página de descargas, elige <strong>Android APK (release)</strong>; el «debug» es solo para pruebas. Se baja un archivo <strong>.zip</strong>. Si el navegador dice que «este tipo de archivo puede dañar tu dispositivo», pulsa <strong>Descargar de todos modos</strong>, siempre que vengas de download.ecoclock.org.</p>
+          <p data-i18n-html="k47">Abre la app <strong>Archivos</strong>, pulsa el .zip y elige <strong>Extraer</strong>: dentro está el archivo <strong>.apk</strong>.</p>
         </li>
         <li>
-          <h3>Permite instalar desde esta fuente</h3>
-          <p>Abre el archivo descargado. Si Android dice que por seguridad no permite instalar aplicaciones desconocidas desde esa app, pulsa <strong>Ajustes</strong> y activa <strong>Permitir desde esta fuente</strong> para el navegador o el gestor de archivos que estés usando. Vuelve atrás y repite la instalación. Después puedes volver a desactivarlo.</p>
+          <h3 data-i18n="k48">Permite instalar desde esta fuente</h3>
+          <p data-i18n-html="k49">Abre el archivo descargado. Si Android dice que por seguridad no permite instalar aplicaciones desconocidas desde esa app, pulsa <strong>Ajustes</strong> y activa <strong>Permitir desde esta fuente</strong> para el navegador o el gestor de archivos que estés usando. Vuelve atrás y repite la instalación. Después puedes volver a desactivarlo.</p>
           <figure>
-            <svg viewBox="0 0 420 150" role="img" aria-label="Ajuste Permitir desde esta fuente activado">
+            <svg viewBox="0 0 420 150" role="img" aria-label="Ajuste Permitir desde esta fuente activado" data-i18n-aria="k78">
               <rect class="dlg" x="1" y="1" width="418" height="148" rx="14"/>
-              <text class="t" x="20" y="34" style="font-size:15px;font-weight:600">Instalar apps desconocidas</text>
+              <text class="t" x="20" y="34" style="font-size:15px;font-weight:600" data-i18n="k50">Instalar apps desconocidas</text>
               <text class="d" x="20" y="54">Chrome</text>
               <line x1="20" y1="70" x2="400" y2="70" stroke="var(--border)"/>
-              <text class="t" x="20" y="102">Permitir desde esta fuente</text>
+              <text class="t" x="20" y="102" data-i18n="k51">Permitir desde esta fuente</text>
               <rect class="on" x="334" y="86" width="52" height="26" rx="13"/>
               <circle cx="372" cy="99" r="10" fill="#fff"/>
               <rect class="hl" x="12" y="78" width="384" height="42" rx="8"/>
             </svg>
-            <figcaption>Ilustración orientativa: el nombre cambia según el fabricante.</figcaption>
+            <figcaption data-i18n="k52">Ilustración orientativa: el nombre cambia según el fabricante.</figcaption>
           </figure>
         </li>
         <li>
-          <h3>Si Play Protect avisa de una app no verificada</h3>
-          <p>Pulsa <strong>Más detalles</strong> y, después, <strong>Instalar de todos modos</strong>. No hace falta desactivar Play Protect.</p>
+          <h3 data-i18n="k53">Si Play Protect avisa de una app no verificada</h3>
+          <p data-i18n-html="k54">Pulsa <strong>Más detalles</strong> y, después, <strong>Instalar de todos modos</strong>. No hace falta desactivar Play Protect.</p>
           <figure>
-            <svg viewBox="0 0 420 210" role="img" aria-label="Aviso de Play Protect con la opción Instalar de todos modos resaltada">
+            <svg viewBox="0 0 420 210" role="img" aria-label="Aviso de Play Protect con la opción Instalar de todos modos resaltada" data-i18n-aria="k79">
               <rect class="dlg" x="1" y="1" width="418" height="208" rx="14"/>
               <text class="t" x="20" y="36" style="font-size:15px;font-weight:600">Play Protect</text>
-              <text class="d" x="20" y="60">Esta aplicación no está verificada por Google.</text>
-              <text class="d" x="20" y="76">Es posible que no sea segura.</text>
-              <text class="t" x="20" y="116" style="text-decoration:underline">Más detalles</text>
-              <text class="t" x="20" y="152" style="font-weight:600">Instalar de todos modos</text>
+              <text class="d" x="20" y="60" data-i18n="k55">Esta aplicación no está verificada por Google.</text>
+              <text class="d" x="20" y="76" data-i18n="k56">Es posible que no sea segura.</text>
+              <text class="t" x="20" y="116" style="text-decoration:underline" data-i18n="k57">Más detalles</text>
+              <text class="t" x="20" y="152" style="font-weight:600" data-i18n="k58">Instalar de todos modos</text>
               <rect class="hl" x="12" y="136" width="200" height="24" rx="6"/>
               <rect class="btnp" x="290" y="168" width="110" height="30" rx="15"/>
-              <text class="tw" x="308" y="188">Aceptar</text>
+              <text class="tw" x="308" y="188" data-i18n="k59">Aceptar</text>
             </svg>
-            <figcaption>Ilustración orientativa: los textos cambian según tu versión de Android.</figcaption>
+            <figcaption data-i18n="k60">Ilustración orientativa: los textos cambian según tu versión de Android.</figcaption>
           </figure>
         </li>
         <li>
-          <h3>Si dice «App no instalada» o «conflicto con un paquete»</h3>
-          <p>Ya tienes una versión anterior instalada con otra firma. Desinstálala desde <strong>Ajustes → Aplicaciones → Eco’clock → Desinstalar</strong> y vuelve a instalar. Tendrás que iniciar sesión otra vez; tus datos están en tu cuenta.</p>
+          <h3 data-i18n="k61">Si dice «App no instalada» o «conflicto con un paquete»</h3>
+          <p data-i18n-html="k62">Ya tienes una versión anterior instalada con otra firma. Desinstálala desde <strong>Ajustes → Aplicaciones → Eco’clock → Desinstalar</strong> y vuelve a instalar. Tendrás que iniciar sesión otra vez; tus datos están en tu cuenta.</p>
         </li>
         <li>
-          <h3>Si tu móvil tiene protecciones del fabricante</h3>
-          <p>Algunos móviles añaden su propio bloqueo. En Samsung, mira <strong>Ajustes → Seguridad y privacidad → Auto Blocker</strong>; en Xiaomi, el análisis de seguridad que aparece al instalar. Desactívalo solo el tiempo que dure la instalación.</p>
+          <h3 data-i18n="k63">Si tu móvil tiene protecciones del fabricante</h3>
+          <p data-i18n-html="k64">Algunos móviles añaden su propio bloqueo. En Samsung, mira <strong>Ajustes → Seguridad y privacidad → Auto Blocker</strong>; en Xiaomi, el análisis de seguridad que aparece al instalar. Desactívalo solo el tiempo que dure la instalación.</p>
         </li>
       </ol>
     </section>
 
-    <h2>Preguntas frecuentes</h2>
+    <h2 data-i18n="k65">Preguntas frecuentes</h2>
     <details>
-      <summary>¿Es peligroso pulsar «Ejecutar de todas formas» o «Instalar de todos modos»?</summary>
-      <p>Lo es si el archivo no es el original. Por eso, antes, descarga solo de download.ecoclock.org y comprueba la huella. Si coincide, es el mismo archivo que publicamos.</p>
+      <summary data-i18n="k66">¿Es peligroso pulsar «Ejecutar de todas formas» o «Instalar de todos modos»?</summary>
+      <p data-i18n="k67">Lo es si el archivo no es el original. Por eso, antes, descarga solo de download.ecoclock.org y comprueba la huella. Si coincide, es el mismo archivo que publicamos.</p>
     </details>
     <details>
-      <summary>¿Por qué Eco’clock no está en la tienda de aplicaciones?</summary>
-      <p>Estamos empezando y distribuimos las versiones directamente desde la web. Esa es la razón de los avisos. Estamos trabajando para reducirlos.</p>
+      <summary data-i18n="k68">¿Por qué Eco’clock no está en la tienda de aplicaciones?</summary>
+      <p data-i18n="k69">Estamos empezando y distribuimos las versiones directamente desde la web. Esa es la razón de los avisos. Estamos trabajando para reducirlos.</p>
     </details>
     <details>
-      <summary>Mi antivirus lo sigue borrando</summary>
-      <p>Añade una excepción para la carpeta de Eco’clock, como en el paso 4 de Windows. Si el problema continúa, escríbenos indicando qué antivirus usas y qué mensaje te sale.</p>
+      <summary data-i18n="k70">Mi antivirus lo sigue borrando</summary>
+      <p data-i18n="k71">Añade una excepción para la carpeta de Eco’clock, como en el paso 5 de Windows. Si el problema continúa, escríbenos indicando qué antivirus usas y qué mensaje te sale.</p>
     </details>
 
     <footer>
-      <p>¿Sigues atascado? Escribe a <a href="mailto:contact@ecoclock.org">contact@ecoclock.org</a> con tu sistema (Windows o Android y su versión) y el texto exacto del aviso.</p>
+      <p data-i18n-html="k72">¿Sigues atascado? Escribe a <a href="mailto:contact@ecoclock.org">contact@ecoclock.org</a> con tu sistema (Windows o Android y su versión) y el texto exacto del aviso.</p>
     </footer>
   </main>
 
   <script>
-    (function () {
-      var tabs = Array.prototype.slice.call(document.querySelectorAll(".tab"));
-      var panels = { windows: document.getElementById("panel-windows"), android: document.getElementById("panel-android") };
+(function () {
+      var LANGS = ["ca", "es", "eu", "en", "fr", "de", "it", "pt", "zh", "ja", "ru", "ar"];
+      var RTL = { ar: true };
+      var D = {
+  "n_ok": "Se muestran las últimas versiones. Las huellas las calcula GitHub al subir cada archivo.",
+  "n_ko": "No se han podido cargar las huellas ahora mismo. Consúltalas en la <a href='https://github.com/VeldaniGR/ecoclock-network/releases'>página de versiones</a>, donde GitHub muestra el SHA-256 junto a cada archivo.",
+  "r_calc": "Calculando…",
+  "r_nc": "Tu navegador no permite calcular la huella aquí. Usa la opción B.",
+  "r_big": "El archivo es muy grande para comprobarlo en el navegador. Usa la opción B.",
+  "r_ok": "✓ Coincide con {name} (versión {tag}). Es el archivo oficial.",
+  "r_np": "Huella de tu archivo: {hex}. No he podido cargar las publicadas para compararla.",
+  "r_bad": "✗ No coincide con ninguna huella publicada. No lo instales. Huella de tu archivo: {hex}",
+  "r_err": "No se pudo leer el archivo."
+};           // textos en español para los mensajes del script
+      var tr = {};              // traducciones cargadas: locales/guide/<idioma>.json
+      var lang = "es";
+      var hs = "loading";       // estado de las huellas: loading | ok | fail
+      var last = null;          // último mensaje del comprobador
 
-      function show(name) {
-        if (!panels[name]) name = "windows";
-        tabs.forEach(function (t) {
-          t.setAttribute("aria-selected", String(t.id === "tab-" + name));
-        });
-        Object.keys(panels).forEach(function (k) { panels[k].hidden = k !== name; });
-        try { history.replaceState(null, "", "#" + name); } catch (e) { /* sin historial */ }
+      function qsa(s) { return Array.prototype.slice.call(document.querySelectorAll(s)); }
+      function T(k, v) {
+        var s = (lang !== "es" && tr[lang] && tr[lang][k]) || D[k] || k;
+        if (v) Object.keys(v).forEach(function (n) { s = s.split("{" + n + "}").join(v[n]); });
+        return s;
       }
 
-      tabs.forEach(function (t) {
-        t.addEventListener("click", function () { show(t.id.replace("tab-", "")); });
+      // ----- Idioma
+      var ATTRS = [["data-i18n", "text"], ["data-i18n-html", "html"], ["data-i18n-aria", "aria"]];
+      qsa("[data-i18n],[data-i18n-html],[data-i18n-aria]").forEach(function (el) {
+        el._o = {};
+        ATTRS.forEach(function (a) {
+          if (!el.hasAttribute(a[0])) return;
+          el._o[a[1]] = a[1] === "text" ? el.textContent : a[1] === "html" ? el.innerHTML : el.getAttribute("aria-label");
+        });
       });
+      var esTitle = document.title;
+
+      function val(el, attr, mode) {
+        var k = el.getAttribute(attr);
+        return (lang !== "es" && tr[lang] && tr[lang][k]) || el._o[mode];
+      }
+      function apply() {
+        var root = document.documentElement;
+        root.setAttribute("lang", lang);
+        root.setAttribute("dir", RTL[lang] ? "rtl" : "ltr");
+        document.title = (lang !== "es" && tr[lang] && tr[lang].title) || esTitle;
+        qsa("[data-i18n]").forEach(function (el) { el.textContent = val(el, "data-i18n", "text"); });
+        qsa("[data-i18n-html]").forEach(function (el) { el.innerHTML = val(el, "data-i18n-html", "html"); });
+        qsa("[data-i18n-aria]").forEach(function (el) { el.setAttribute("aria-label", val(el, "data-i18n-aria", "aria")); });
+        document.getElementById("lang-select").value = lang;
+        renderHashStatus();
+        if (last) say(last.k, last.v, last.cls);
+      }
+      function load(l) {
+        if (l === "es" || tr[l]) return Promise.resolve();
+        return fetch("locales/guide/" + l + ".json")
+          .then(function (r) { if (!r.ok) throw new Error("http " + r.status); return r.json(); })
+          .then(function (j) { tr[l] = j; })
+          .catch(function () { tr[l] = {}; });   // sin fichero: se queda en español
+      }
+      function setLang(l) {
+        load(l).then(function () {
+          lang = l; apply();
+          try { localStorage.setItem("ecoclock_lang", l); } catch (e) {}
+        });
+      }
+      function norm(x) { x = String(x || "").toLowerCase().split("-")[0]; return LANGS.indexOf(x) >= 0 ? x : null; }
+      function detect() {
+        var q = null;
+        try { q = new URLSearchParams(location.search).get("lang"); } catch (e) {}
+        var ls = null;
+        try { ls = localStorage.getItem("ecoclock_lang"); } catch (e) {}
+        var nav = (navigator.languages || [navigator.language]).map(norm).filter(Boolean)[0];
+        return norm(q) || norm(ls) || nav || "es";
+      }
+      document.getElementById("lang-select").addEventListener("change", function () {
+        var l = this.value;
+        try { var u = new URL(location.href); u.searchParams.set("lang", l); history.replaceState(null, "", u.toString()); } catch (e) {}
+        setLang(l);
+      });
+
+      // ----- Pestañas Windows / Android
+      var tabs = qsa(".tab");
+      var panels = { windows: document.getElementById("panel-windows"), android: document.getElementById("panel-android") };
+      function show(name) {
+        if (!panels[name]) name = "windows";
+        tabs.forEach(function (t) { t.setAttribute("aria-selected", String(t.id === "tab-" + name)); });
+        Object.keys(panels).forEach(function (k) { panels[k].hidden = k !== name; });
+        try { history.replaceState(null, "", location.pathname + location.search + "#" + name); } catch (e) {}
+      }
+      tabs.forEach(function (t) { t.addEventListener("click", function () { show(t.id.replace("tab-", "")); }); });
 
       // ----- Huellas SHA-256 de la última versión (las calcula GitHub al subir cada archivo)
       var REPO = "VeldaniGR/ecoclock-network";
-      var published = []; // { name, sha, tag }
+      var published = [];
       var body = document.getElementById("hashBody");
       var note = document.getElementById("hashNote");
 
@@ -296,20 +398,14 @@
         else td.textContent = text;
         return td;
       }
-
-      function showFallback() {
-        body.textContent = "";
-        var tr = document.createElement("tr");
-        var td = document.createElement("td");
-        td.colSpan = 2;
-        td.appendChild(document.createTextNode("No se han podido cargar las huellas ahora mismo. Consúltalas en la "));
-        var a = document.createElement("a");
-        a.href = "https://github.com/" + REPO + "/releases";
-        a.textContent = "página de versiones";
-        td.appendChild(a);
-        td.appendChild(document.createTextNode(", donde GitHub muestra el SHA-256 junto a cada archivo."));
-        tr.appendChild(td);
-        body.appendChild(tr);
+      function renderHashStatus() {
+        if (hs === "fail") {
+          body.textContent = "";
+          var tr1 = document.createElement("tr"), td = document.createElement("td");
+          td.colSpan = 2; td.innerHTML = T("n_ko");
+          tr1.appendChild(td); body.appendChild(tr1);
+        }
+        note.textContent = hs === "ok" ? T("n_ok") : "";
       }
 
       fetch("https://api.github.com/repos/" + REPO + "/releases?per_page=3", { headers: { Accept: "application/vnd.github+json" } })
@@ -321,46 +417,46 @@
               var m = /^sha256:([0-9a-f]{64})$/i.exec(asset.digest || "");
               if (!m) return;
               published.push({ name: String(asset.name), sha: m[1].toLowerCase(), tag: String(rel.tag_name || "") });
-              var tr = document.createElement("tr");
-              tr.appendChild(cell(String(asset.name) + " (" + String(rel.tag_name || "") + ")"));
-              tr.appendChild(cell(m[1].toLowerCase(), "hash"));
-              body.appendChild(tr);
+              var row = document.createElement("tr");
+              row.appendChild(cell(String(asset.name) + " (" + String(rel.tag_name || "") + ")"));
+              row.appendChild(cell(m[1].toLowerCase(), "hash"));
+              body.appendChild(row);
             });
           });
-          if (!published.length) { showFallback(); return; }
-          note.textContent = "Se muestran las últimas versiones. Las huellas las calcula GitHub al subir cada archivo.";
+          hs = published.length ? "ok" : "fail";
+          renderHashStatus();
         })
-        .catch(showFallback);
+        .catch(function () { hs = "fail"; renderHashStatus(); });
 
       // ----- Comprobar un archivo en el navegador (no se sube a ningún sitio)
       var fileInput = document.getElementById("hashFile");
       var result = document.getElementById("hashResult");
-
-      function say(text, cls) { result.textContent = text; result.className = cls || ""; }
+      function say(k, v, cls) { last = { k: k, v: v, cls: cls }; result.textContent = T(k, v); result.className = cls || ""; }
 
       fileInput.addEventListener("change", function () {
         var file = fileInput.files && fileInput.files[0];
         if (!file) return;
-        if (!(window.crypto && crypto.subtle)) { say("Tu navegador no permite calcular la huella aquí. Usa la opción B.", "bad"); return; }
-        if (file.size > 600 * 1024 * 1024) { say("El archivo es muy grande para comprobarlo en el navegador. Usa la opción B.", "bad"); return; }
-        say("Calculando…");
+        if (!(window.crypto && crypto.subtle)) { say("r_nc", null, "bad"); return; }
+        if (file.size > 600 * 1024 * 1024) { say("r_big", null, "bad"); return; }
+        say("r_calc");
         file.arrayBuffer()
           .then(function (buf) { return crypto.subtle.digest("SHA-256", buf); })
           .then(function (digest) {
             var hex = Array.prototype.map.call(new Uint8Array(digest), function (b) { return ("0" + b.toString(16)).slice(-2); }).join("");
             var hit = published.filter(function (p) { return p.sha === hex; })[0];
-            if (hit) say("✓ Coincide con " + hit.name + " (versión " + hit.tag + "). Es el archivo oficial.", "ok");
-            else if (!published.length) say("Huella de tu archivo: " + hex + ". No he podido cargar las publicadas para compararla.", "");
-            else say("✗ No coincide con ninguna huella publicada. No lo instales. Huella de tu archivo: " + hex, "bad");
+            if (hit) say("r_ok", { name: hit.name, tag: hit.tag }, "ok");
+            else if (!published.length) say("r_np", { hex: hex });
+            else say("r_bad", { hex: hex }, "bad");
           })
-          .catch(function () { say("No se pudo leer el archivo.", "bad"); });
+          .catch(function () { say("r_err", null, "bad"); });
       });
 
-      // Elegir la pestaña según el enlace (#android) o el sistema del visitante
+      // ----- Arranque: pestaña según el enlace (#android) o el sistema; idioma según ?lang, preferencia o navegador
       var hash = location.hash.replace("#", "");
-      var ua = navigator.userAgent || "";
-      show(hash || (/android/i.test(ua) ? "android" : "windows"));
+      show(hash || (/android/i.test(navigator.userAgent || "") ? "android" : "windows"));
+      setLang(detect());
     })();
+
   </script>
 </body>
 </html>
