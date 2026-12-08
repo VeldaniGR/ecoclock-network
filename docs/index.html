@@ -452,7 +452,10 @@
 /* Vídeo de presentación: miniatura → ventana ampliada. El vídeo no se descarga hasta el primer clic. */
 (function () {
   var V = {"es": {"t": "Mira Eco’clock Network en un minuto", "p": "Un vídeo breve sobre qué es Eco’clock Network y cómo puedes sumarte con tu equipo.", "n": "Vídeo de 1 min 15 s · textos en inglés", "play": "Reproducir el vídeo", "close": "Cerrar"}, "ca": {"t": "Mira Eco’clock Network en un minut", "p": "Un vídeo breu sobre què és Eco’clock Network i com t’hi pots sumar amb el teu equip.", "n": "Vídeo d’1 min 15 s · textos en anglès", "play": "Reprodueix el vídeo", "close": "Tanca"}, "eu": {"t": "Ikusi Eco’clock Network minutu batean", "p": "Bideo labur bat Eco’clock Network zer den eta zure ekipoarekin nola batu zaitezkeen azaltzeko.", "n": "1 min 15 s-ko bideoa · testuak ingelesez", "play": "Erreproduzitu bideoa", "close": "Itxi"}, "en": {"t": "See Eco’clock Network in a minute", "p": "A short video about what Eco’clock Network is and how you can join in with your computer.", "n": "1 min 15 s video · text in English", "play": "Play the video", "close": "Close"}, "fr": {"t": "Découvrez Eco’clock Network en une minute", "p": "Une courte vidéo sur ce qu’est Eco’clock Network et sur la façon de vous joindre à nous avec votre ordinateur.", "n": "Vidéo de 1 min 15 s · textes en anglais", "play": "Lire la vidéo", "close": "Fermer"}, "de": {"t": "Eco’clock Network in einer Minute", "p": "Ein kurzes Video darüber, was Eco’clock Network ist und wie du mit deinem Computer mitmachen kannst.", "n": "Video, 1 Min. 15 Sek. · Texte auf Englisch", "play": "Video abspielen", "close": "Schließen"}, "it": {"t": "Scopri Eco’clock Network in un minuto", "p": "Un breve video su cos’è Eco’clock Network e su come puoi unirti con il tuo computer.", "n": "Video di 1 min 15 s · testi in inglese", "play": "Riproduci il video", "close": "Chiudi"}, "pt": {"t": "Conheça o Eco’clock Network em um minuto", "p": "Um vídeo curto sobre o que é o Eco’clock Network e como pode participar com o seu computador.", "n": "Vídeo de 1 min 15 s · textos em inglês", "play": "Reproduzir o vídeo", "close": "Fechar"}, "zh": {"t": "一分钟了解 Eco’clock Network", "p": "一段简短的视频，介绍 Eco’clock Network 是什么，以及你如何用自己的电脑加入。", "n": "视频时长 1 分 15 秒 · 文字为英文", "play": "播放视频", "close": "关闭"}, "ja": {"t": "1 分でわかる Eco’clock Network", "p": "Eco’clock Network とは何か、あなたのパソコンでどう参加できるかを紹介する短い動画です。", "n": "動画の長さ 1 分 15 秒 · 文字は英語", "play": "動画を再生", "close": "閉じる"}, "ru": {"t": "Eco’clock Network за одну минуту", "p": "Короткое видео о том, что такое Eco’clock Network и как присоединиться со своим компьютером.", "n": "Видео 1 мин 15 с · тексты на английском", "play": "Воспроизвести видео", "close": "Закрыть"}, "ar": {"t": "تعرّف على Eco’clock Network في دقيقة", "p": "فيديو قصير عن ماهية Eco’clock Network وكيف يمكنك المشاركة بجهازك.", "n": "فيديو مدته دقيقة و15 ثانية · النصوص بالإنجليزية", "play": "تشغيل الفيديو", "close": "إغلاق"}};
-  var SRC = "media/ecoclock-intro.mp4";
+  var SOURCES = [                       // el navegador usa el primero que pueda reproducir
+    ["media/ecoclock-intro.mp4", "video/mp4"],
+    ["media/ecoclock-intro.webm", "video/webm"]   // para Firefox/Linux sin códecs H.264
+  ];
   var dlg = document.getElementById("video-dialog");
   var player = document.getElementById("video-player");
   var openBtn = document.getElementById("video-open");
@@ -470,7 +473,12 @@
   applyLang();
 
   function open() {
-    if (!player.getAttribute("src")) player.setAttribute("src", SRC);
+    if (!player.querySelector("source")) {
+      SOURCES.forEach(function (x) {
+        var el = document.createElement("source"); el.src = x[0]; el.type = x[1]; player.appendChild(el);
+      });
+      player.load();
+    }
     if (typeof dlg.showModal === "function") dlg.showModal(); else dlg.setAttribute("open", "");
     var p = player.play(); if (p && p.catch) p.catch(function () {});
   }
