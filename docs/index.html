@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="night">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<meta name="description" content="Ecoclock Network — cliente GUI para contribuir con cómputo distribuido a proyectos de monitorización ambiental."/>
+<title>Ecoclock Network — Cliente GUI</title>
+<link rel="stylesheet" href="styles.css"/>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700;9..144,900&family=Work+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet"/>
+<style>
+  /* ===== i18n: selector de idioma ===== */
+  .lang-switcher { display: inline-flex; align-items: center; margin-inline-start: .75rem; }
+  .lang-switcher select {
+    font: inherit; font-size: .85rem; color: inherit; background: transparent;
+    border: 1px solid rgba(128,128,128,.55); border-radius: 6px;
+    padding: .25rem .5rem; cursor: pointer; max-width: 9rem;
+  }
+  .lang-switcher select:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+  .lang-switcher option { color: #111; background: #fff; }
+
+  /* ===== i18n: tipografías de respaldo para scripts no latinos ===== */
+  html[lang="zh"] body, html[lang="zh"] h1, html[lang="zh"] h2, html[lang="zh"] h3 {
+    font-family: "Work Sans", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "Noto Sans SC", sans-serif;
+  }
+  html[lang="ja"] body, html[lang="ja"] h1, html[lang="ja"] h2, html[lang="ja"] h3 {
+    font-family: "Work Sans", "Hiragino Sans", "Yu Gothic", "Meiryo", "Noto Sans CJK JP", "Noto Sans JP", sans-serif;
+  }
+  html[lang="ru"] body, html[lang="ru"] h1, html[lang="ru"] h2, html[lang="ru"] h3 {
+    font-family: "Work Sans", "Segoe UI", "Helvetica Neue", Arial, "Noto Sans", sans-serif;
+  }
+  html[lang="ar"] body, html[lang="ar"] h1, html[lang="ar"] h2, html[lang="ar"] h3 {
+    font-family: "Work Sans", "Segoe UI", Tahoma, "Noto Naskh Arabic", "Noto Sans Arabic", Arial, sans-serif;
+  }
+  html[lang="zh"] .hero-title, html[lang="ja"] .hero-title,
+  html[lang="ar"] .hero-title, html[lang="ru"] .hero-title { letter-spacing: normal; }
+
+  /* ===== i18n: RTL (árabe) ===== */
+  [dir="rtl"] .logo, [dir="rtl"] .header-nav, [dir="rtl"] .footer-inner { direction: rtl; }
+
+  /* ===== Vídeo de presentación (miniatura + ventana ampliada) ===== */
+  .video-intro { padding: 2rem 0 0.5rem; }
+  .video-intro-inner { display: flex; align-items: center; gap: 1.75rem; flex-wrap: wrap; }
+  .video-thumb { position: relative; flex: 0 0 auto; width: min(100%, 340px); padding: 0; border: 1px solid rgba(128,128,128,.45);
+    border-radius: 12px; overflow: hidden; cursor: pointer; background: #000; line-height: 0; }
+  .video-thumb img { width: 100%; height: auto; display: block; aspect-ratio: 16 / 9; object-fit: cover; transition: transform .2s ease, opacity .2s ease; opacity: .92; }
+  .video-thumb:hover img, .video-thumb:focus-visible img { transform: scale(1.04); opacity: 1; }
+  .video-thumb:focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }
+  .video-play { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+  .video-play span { width: 3.4rem; height: 3.4rem; border-radius: 50%; background: rgba(0,0,0,.65); display: flex; align-items: center; justify-content: center; border: 2px solid #fff; }
+  .video-play span::before { content: ""; margin-inline-start: .2rem; border-style: solid; border-width: .7rem 0 .7rem 1.1rem; border-color: transparent transparent transparent #fff; }
+  [dir="rtl"] .video-play span::before { border-width: .7rem 1.1rem .7rem 0; border-color: transparent #fff transparent transparent; }
+  .video-copy { flex: 1 1 260px; min-width: 0; }
+  .video-copy h2 { margin: 0 0 .5rem; }
+  .video-copy p { margin: 0 0 .5rem; }
+  .video-copy .video-note { font-size: .85rem; opacity: .75; }
+  dialog.video-dialog { width: min(96vw, 1100px); max-width: 96vw; padding: 0; border: 0; border-radius: 12px; background: #000; overflow: visible; }
+  dialog.video-dialog::backdrop { background: rgba(0,0,0,.8); }
+  dialog.video-dialog video { display: block; width: 100%; max-height: 86vh; border-radius: 12px; background: #000; }
+  .video-close { position: absolute; top: -2.6rem; inset-inline-end: 0; font: inherit; font-size: .9rem; color: #fff; background: rgba(0,0,0,.6);
+    border: 1px solid rgba(255,255,255,.6); border-radius: 999px; padding: .3rem .9rem; cursor: pointer; }
+  .video-close:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+  @media (max-width: 600px) { .video-close { top: .5rem; inset-inline-end: .5rem; } }
+</style>
+</head>
+<body>
+
+<header class="site-header">
+  <div class="container header-inner">
+    <a href="." class="logo">
+      <svg class="brand-logo" viewBox="0 0 42 42" width="40" height="40" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+        <circle cx="21" cy="21" r="19" fill="none" stroke="currentColor" stroke-width="1.5" opacity="0.35"/>
+        <circle cx="21" cy="21" r="12" fill="none" stroke="currentColor" stroke-width="1.2"/>
+        <circle cx="21" cy="21" r="4.5" fill="currentColor"/>
+        <path d="M21 3v5M21 34v5M3 21h5M34 21h5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" opacity="0.6"/>
+        <path d="M21 21 L21 10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+        <path d="M21 21 L28 24.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+        <circle cx="21" cy="21" r="1.5" fill="var(--bg, #fff)"/>
+      </svg>
+      <span class="logo-text">Eco'clock<span class="logo-text-accent">Network</span></span>
+    </a>
+    <nav class="header-nav">
+      <a href="#download" data-i18n="nav_dl">Descargar</a>
+      <a href="#how" data-i18n="nav_how">Cómo funciona</a>
+      <a href="#science" data-i18n="nav_sci">Las tareas</a>
+      <a href="#ranking" data-i18n="nav_rank">Ranking</a>
+      <a href="#beta" data-i18n="nav_beta">Beta</a>
+      <a href="https://github.com/VeldaniGR/ecoclock-network" target="_blank" rel="noopener">GitHub ↗</a>
+      <label class="lang-switcher">
+        <select id="lang-select" data-i18n-aria="lang_label" aria-label="Idioma">
+          <option value="ca" lang="ca">Català</option>
+          <option value="es" lang="es" selected>Español</option>
+          <option value="eu" lang="eu">Euskera</option>
+          <option value="en" lang="en">English</option>
+          <option value="fr" lang="fr">Français</option>
+          <option value="de" lang="de">Deutsch</option>
+          <option value="it" lang="it">Italiano</option>
+          <option value="pt" lang="pt">Português</option>
+          <option value="zh" lang="zh">中文</option>
+          <option value="ja" lang="ja">日本語</option>
+          <option value="ru" lang="ru">Русский</option>
+          <option value="ar" lang="ar">العربية</option>
+        </select>
+      </label>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <section class="hero">
+    <div class="container hero-inner">
+      <p class="hero-eyebrow" data-i18n="eyebrow">v0.5.3 · Beta abierta</p>
+      <h1 class="hero-title" data-i18n="h1">Cómputo distribuido para monitorización ambiental</h1>
+      <p class="hero-subtitle" data-i18n="sub">
+        Contribuye con capacidad de cálculo ociosa de tu máquina a proyectos verificados de análisis de imágenes satélite y biodiversidad. Sin mineros. Sin blockchain. Sin humo.
+      </p>
+    <div class="hero-cta" id="download">
+      <a href="https://github.com/VeldaniGR/ecoclock-network/releases/download/v0.5.6/ecoclock-cli-v0.5.6-linux-x86_64.tar.gz"
+        class="btn btn-primary" target="_blank" rel="noopener">↓ Linux CLI</a>
+      <a href="https://github.com/VeldaniGR/ecoclock-network/releases/download/v0.5.6/ecoclock-gui-v0.5.6-linux-x86_64.tar.gz"
+        class="btn btn-secondary" target="_blank" rel="noopener">↓ Linux GUI</a>
+    </div>
+    <div class="hero-cta" style="margin-top: 0.75rem;">
+      <a href="https://github.com/VeldaniGR/ecoclock-network/releases/download/v0.5.6/ecoclock-cli-v0.5.6-windows-x86_64.zip"
+        class="btn btn-secondary" target="_blank" rel="noopener">↓ Windows CLI</a>
+      <a href="https://github.com/VeldaniGR/ecoclock-network/releases/download/v0.5.6/ecoclock-gui-v0.5.6-windows-x86_64.zip"
+        class="btn btn-primary" target="_blank" rel="noopener">↓ Windows GUI</a>
+    </div>
+      <div class="hero-cta" style="margin-top: 1rem;">
+        <a href="https://nightly.link/VeldaniGR/ecoclock-mobile/workflows/flutter-android.yml/main/ecoclock-mobile-debug-apk.zip" class="btn btn-secondary" target="_blank" rel="noopener">↓ Android APK (debug)</a>
+        <a href="https://nightly.link/VeldaniGR/ecoclock-mobile/workflows/flutter-android.yml/main/ecoclock-mobile-release-apk.zip" class="btn btn-secondary" target="_blank" rel="noopener">↓ Android APK (release)</a>
+      </div>
+      <p class="hero-meta">
+        <span data-i18n="meta1">macOS no soportado en beta · iOS: planeado (requiere certificado Apple) · </span><a href="https://github.com/VeldaniGR/ecoclock-network/releases" target="_blank" rel="noopener" data-i18n="meta2">ver todas las releases</a>
+      </p>
+      <p class="hero-meta">
+        <a href="guia-instalacion.html" data-i18n="guide_link">¿Tu antivirus o tu móvil bloquea la instalación? Guía paso a paso (en español)</a>
+      </p>
+    </div>
+  </section>
+
+  <section class="video-intro" id="video">
+    <div class="container video-intro-inner">
+      <button type="button" class="video-thumb" id="video-open" aria-haspopup="dialog" data-v-aria="play" aria-label="Reproducir el vídeo">
+        <img src="media/ecoclock-intro.jpg" alt="" width="640" height="360" loading="lazy"/>
+        <span class="video-play" aria-hidden="true"><span></span></span>
+      </button>
+      <div class="video-copy">
+        <h2 data-v="t">Mira Eco’clock Network en un minuto</h2>
+        <p data-v="p">Un vídeo breve sobre qué es Eco’clock Network y cómo puedes sumarte con tu equipo.</p>
+        <p class="video-note" data-v="n">Vídeo de 1 min 15 s · textos en inglés</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="how" id="how">
+    <div class="container">
+      <h2 class="section-title" data-i18n="how_t">Cómo funciona</h2>
+      <p class="section-subtitle" data-i18n="how_s">Tres pasos. Sin instalar nada en consola.</p>
+      <div class="steps">
+        <div class="step">
+          <div class="step-num">1</div>
+          <h3 data-i18n="s1t">Crea cuenta</h3>
+          <p data-i18n="s1p">Email y contraseña. Un solo usuario por máquina. Sin tarjeta, sin tracking.</p>
+        </div>
+        <div class="step">
+          <div class="step-num">2</div>
+          <h3 data-i18n="s2t">Recibe tareas</h3>
+          <p data-i18n="s2p">La GUI o la APK reciben una tarea del servidor (NDVI, Posidonia, biodiversidad) basada en datos Copernicus. Tú decides si la ejecutas.</p>
+        </div>
+        <div class="step">
+          <div class="step-num">3</div>
+          <h3 data-i18n="s3t">Gana créditos</h3>
+          <p data-i18n="s3p">Cada tarea resuelta concede crédito Eco'clock. Sin valor monetario, pero con valor simbólico.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="science" id="science">
+    <div class="container">
+      <h2 class="section-title" data-i18n="sci_t">De dónde salen las tareas</h2>
+      <p class="section-subtitle" data-i18n-html="sci_s">
+        No son tareas al azar. El servidor prepara trabajos a partir de datos abiertos de
+        <strong>Copernicus</strong> (ESA), sobre todo imágenes y productos derivados de satélite.
+        Tu máquina calcula un resultado verificable; tú ganas créditos Eco'clock simbólicos.
+      </p>
+      <div class="science-grid">
+        <figure class="science-card">
+          <img src="assets/ndvi-vegetation.jpg" alt="Cobertura vegetal / vegetación (Copernicus)" data-i18n-alt="ndvi_alt" loading="lazy"
+               onerror="this.style.display='none'"/>
+          <figcaption data-i18n-html="ndvi">
+            <strong>NDVI / vegetación</strong> — índice a partir de bandas roja e infrarroja cercana
+            (o productos CLMS de densidad de cubierta arbórea). Sirve para seguir salud de bosques,
+            cultivos y cambios de cobertura.
+          </figcaption>
+        </figure>
+        <figure class="science-card">
+          <img src="assets/posidonia-baleares.jpg" alt="Costa mediterránea / Baleares" data-i18n-alt="pos_alt" loading="lazy"
+               onerror="this.style.display='none'"/>
+          <figcaption data-i18n-html="pos">
+            <strong>Posidonia</strong> — praderas marinas en el Mediterráneo (p. ej. entorno de
+            Baleares). La tarea estima superficie o presencia a partir de escenas costeras.
+          </figcaption>
+        </figure>
+        <figure class="science-card">
+          <figcaption data-i18n-html="bio">
+            <strong>Biodiversidad</strong> — indicadores auxiliares (p. ej. presencia o scores)
+            sobre unidades geográficas definidas en el payload de la tarea.
+          </figcaption>
+        </figure>
+      </div>
+      <p class="science-note">
+        Contains modified Copernicus Sentinel / CLMS data.<span data-i18n="note"> Vista de ejemplo centrada en Mallorca (Baleares). Si el catálogo CDSE no responde, el servidor puede generar tareas de relleno del mismo tipo; el cliente siempre calcula un output validable (NDVI, superficie, métricas, etc.).</span>
+        <a href="https://browser.dataspace.copernicus.eu/" target="_blank" rel="noopener" data-i18n="note_link">Abrir Copernicus Browser ↗</a>
+      </p>
+    </div>
+  </section>
+
+  <section class="ranking-section" id="ranking">
+    <div class="container">
+      <h2 class="section-title" data-i18n="rank_t">Top nodos ciudadanos</h2>
+      <p class="section-subtitle" data-i18n="rank_s">
+        Los 5 equipos con más miembros en la red. Únete o crea el tuyo desde la app o la GUI.
+      </p>
+      <div id="nodes-ranking" class="ranking-grid">
+        <p class="ranking-loading" data-i18n="rank_load">Cargando ranking…</p>
+      </div>
+      <p class="ranking-foot">
+        <small data-i18n="rank_foot">Actualizado al cargar la página · Solo nombre, logo y número de miembros</small>
+      </p>
+    </div>
+  </section>
+
+  <section class="beta" id="beta">
+    <div class="container beta-inner">
+      <h2 class="section-title" data-i18n="beta_t">¿Te animas a la beta?</h2>
+      <p data-i18n="beta_p">
+        Buscamos 5-50 beta-testers que se instalen el cliente, lo prueben 10 minutos y nos den feedback. Nos interesa especialmente cómo falla, no cómo funciona.
+      </p>
+      <div class="beta-cta">
+        <a href="https://docs.google.com/forms/d/e/1FAIpQLScMHdeQKdre-HActxX5rkoOH3LdPlIGfSBWDyJ6N1-y0WhgAQ/viewform?usp=dialog" class="btn btn-primary" target="_blank" rel="noopener" data-i18n="beta_join">Apúntate a la beta →</a>
+        <a href="https://github.com/VeldaniGR/ecoclock-network/issues" class="btn btn-secondary" target="_blank" rel="noopener" data-i18n="beta_gh">Ver issues en GitHub</a>
+      </div>
+      <p class="beta-meta">
+        <span data-i18n="q1">¿Preguntas técnicas? </span><a href="https://github.com/VeldaniGR/ecoclock-network/discussions">Discussions</a><span data-i18n="q2"> · ¿Bug? </span><a href="https://github.com/VeldaniGR/ecoclock-network/issues/new" data-i18n="q3">abre un issue</a>
+      </p>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="container footer-inner">
+    <div>
+      <div class="footer-brand">
+        <svg class="brand-logo" width="38" height="38" viewBox="0 0 42 42" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+          <circle cx="21" cy="21" r="19" fill="none" stroke="currentColor" stroke-width="1.5" opacity="0.35"/>
+          <circle cx="21" cy="21" r="12" fill="none" stroke="currentColor" stroke-width="1.2"/>
+          <circle cx="21" cy="21" r="4.5" fill="currentColor"/>
+          <path d="M21 3v5M21 34v5M3 21h5M34 21h5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" opacity="0.6"/>
+          <path d="M21 21 L21 10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+          <path d="M21 21 L28 24.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+          <circle cx="21" cy="21" r="1.5" fill="var(--bg, #fff)"/>
+        </svg>
+        <span class="brand-name">Eco'clock<span class="brand-sub">Network</span></span>
+      </div>
+      <p class="footer-text" data-i18n="f_text">Cliente GUI para contribución cómputo distribuido a proyectos ambientales.</p>
+    </div>
+    <div>
+      <div class="footer-col-title" data-i18n="f_proj">Proyecto</div>
+      <ul>
+        <li><a href="https://github.com/VeldaniGR/ecoclock-network" data-i18n="f_src">Código fuente</a></li>
+        <li><a href="https://github.com/VeldaniGR/ecoclock-network/blob/main/README.md">README</a></li>
+        <li><a href="https://github.com/VeldaniGR/ecoclock-network/blob/main/docs/fase4.md" data-i18n="f_road">Roadmap Fase 4</a></li>
+        <li><a href="https://github.com/VeldaniGR/ecoclock-mobile" data-i18n="f_mob">Código APK móvil</a></li>
+        <li><a href="https://github.com/VeldaniGR/ecoclock-network/blob/main/LICENSE">License MIT</a></li>
+      </ul>
+    </div>
+    <div>
+      <div class="footer-col-title" data-i18n="f_also">También de Eco'clock</div>
+      <ul>
+        <li><a href="https://ecoclock.org" data-i18n="f_eco">Eco'clock 2026 · monitor ambiental</a></li>
+      </ul>
+    </div>
+  </div>
+  <div class="container footer-bottom">
+    <span>© 2026 VeldaniGR · MIT License</span>
+    <span data-i18n="f_made">Hecho con Octo 🐙 en Catalunya</span>
+  </div>
+</footer>
+
+<!-- i18next (versiones fijadas) -->
+<script src="https://cdn.jsdelivr.net/npm/i18next@23.16.8/i18next.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/i18next-http-backend@2.6.2/i18nextHttpBackend.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/i18next-browser-languagedetector@8.0.0/dist/umd/i18nextBrowserLanguageDetector.min.js"></script>
+<script>
+/* ============================================================
+   i18n con i18next — traducciones en locales/<lng>/translation.json
+   12 idiomas: ca es eu en fr de it pt zh ja ru ar
+   Atributos: data-i18n (texto) · data-i18n-html (HTML propio)
+              data-i18n-alt · data-i18n-aria
+   Prioridad: ?lang=xx → localStorage → idioma del navegador → es
+   ============================================================ */
+(function () {
+  var LANGS = ["ca", "es", "eu", "en", "fr", "de", "it", "pt", "zh", "ja", "ru", "ar"];
+  var RTL = { ar: true };
+
+  function qsa(sel) { return Array.prototype.slice.call(document.querySelectorAll(sel)); }
+
+  function localize() {
+    var t = i18next.t.bind(i18next);
+    var lang = (i18next.resolvedLanguage || i18next.language || "es").split("-")[0];
+    var root = document.documentElement;
+    root.setAttribute("lang", lang);
+    root.setAttribute("dir", RTL[lang] ? "rtl" : "ltr");
+
+    document.title = t("title");
+    var meta = document.querySelector('meta[name="description"]');
+    if (meta) meta.setAttribute("content", t("desc"));
+
+    qsa("[data-i18n]").forEach(function (el) { el.textContent = t(el.getAttribute("data-i18n")); });
+    qsa("[data-i18n-html]").forEach(function (el) { el.innerHTML = t(el.getAttribute("data-i18n-html")); });
+    qsa("[data-i18n-alt]").forEach(function (el) { el.setAttribute("alt", t(el.getAttribute("data-i18n-alt"))); });
+    qsa("[data-i18n-aria]").forEach(function (el) { el.setAttribute("aria-label", t(el.getAttribute("data-i18n-aria"))); });
+
+    var sel = document.getElementById("lang-select");
+    if (sel && sel.value !== lang) sel.value = lang;
+
+    document.dispatchEvent(new CustomEvent("ecoclock:langchange", { detail: { lang: lang } }));
+  }
+
+  // Puente para el script del ranking
+  window.EcoI18n = {
+    t: function (key, opts) { return window.i18next && i18next.isInitialized ? i18next.t(key, opts) : key; },
+    setLang: function (lng) { return i18next.changeLanguage(lng); }
+  };
+
+  i18next
+    .use(i18nextHttpBackend)
+    .use(i18nextBrowserLanguageDetector)
+    .init({
+      supportedLngs: LANGS,
+      nonExplicitSupportedLngs: true,   // es-ES → es, pt-BR → pt, zh-CN → zh...
+      fallbackLng: "es",
+      load: "languageOnly",
+      backend: { loadPath: "locales/{{lng}}/translation.json" },
+      detection: {
+        order: ["querystring", "localStorage", "navigator"],
+        lookupQuerystring: "lang",
+        lookupLocalStorage: "ecoclock_lang",
+        caches: ["localStorage"]
+      },
+      interpolation: { escapeValue: false }  // solo cadenas propias, de confianza
+    })
+    .then(localize)
+    .catch(function (e) { console.warn("i18next no pudo iniciarse; se mantiene el texto en español.", e); });
+
+  i18next.on("languageChanged", function () {
+    if (!i18next.isInitialized) return;
+    localize();
+  });
+
+  var select = document.getElementById("lang-select");
+  if (select) {
+    select.addEventListener("change", function () {
+      var lng = select.value;
+      i18next.changeLanguage(lng);
+      try {
+        var u = new URL(location.href);
+        u.searchParams.set("lang", lng);
+        history.replaceState(null, "", u.toString());
+      } catch (e) {}
+    });
+  }
+})();
+</script>
+
+<script>
+/* Ranking de nodos (se re-renderiza al cambiar de idioma) */
+(function () {
+  var API = "https://api.ecoclock.org/nodes/ranking?limit=5";
+  var el = document.getElementById("nodes-ranking");
+  if (!el) return;
+
+  var state = { status: "loading", nodes: [] };
+
+  function T(key, opts) { return window.EcoI18n ? window.EcoI18n.t(key, opts) : key; }
+
+  function escapeHtml(s) {
+    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+
+  function render() {
+    if (state.status === "loading") {
+      el.innerHTML = '<p class="ranking-loading" data-i18n="rank_load">' + escapeHtml(T("rank_load")) + "</p>";
+      return;
+    }
+    if (state.status === "error") {
+      el.innerHTML = '<p class="ranking-empty">' + escapeHtml(T("rank_err")) + "</p>";
+      return;
+    }
+    if (!state.nodes.length) {
+      el.innerHTML = '<p class="ranking-empty">' + escapeHtml(T("rank_empty")) + "</p>";
+      return;
+    }
+    el.innerHTML = state.nodes.map(function (n, i) {
+      var medal = i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : (i + 1) + ".";
+      var logo = n.logo_url
+        ? '<img class="ranking-logo" src="https://api.ecoclock.org' + n.logo_url + '" alt="" width="40" height="40" loading="lazy">'
+        : '<span class="ranking-logo ranking-logo-fallback">👥</span>';
+      var name = escapeHtml(n.name || T("rank_node"));
+      var members = T("rank_mem", { n: n.member_count || 0 });
+      return (
+        '<div class="ranking-card">' +
+          '<span class="ranking-pos">' + medal + "</span>" +
+          logo +
+          '<div class="ranking-info">' +
+            '<div class="ranking-name">' + name + "</div>" +
+            '<div class="ranking-meta">' + escapeHtml(members) + "</div>" +
+          "</div>" +
+        "</div>"
+      );
+    }).join("");
+  }
+
+  document.addEventListener("ecoclock:langchange", render);
+
+  fetch(API)
+    .then(function (r) {
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return r.json();
+    })
+    .then(function (nodes) {
+      state = { status: "ok", nodes: nodes || [] };
+      render();
+    })
+    .catch(function () {
+      state = { status: "error", nodes: [] };
+      render();
+    });
+})();
+</script>
+
+
+<dialog class="video-dialog" id="video-dialog" aria-label="Eco’clock Network">
+  <button type="button" class="video-close" id="video-close" data-v="close">Cerrar</button>
+  <video id="video-player" controls playsinline preload="none" poster="media/ecoclock-intro.jpg"></video>
+</dialog>
+
+<script>
+/* Vídeo de presentación: miniatura → ventana ampliada. El vídeo no se descarga hasta el primer clic. */
+(function () {
+  var V = {"es": {"t": "Mira Eco’clock Network en un minuto", "p": "Un vídeo breve sobre qué es Eco’clock Network y cómo puedes sumarte con tu equipo.", "n": "Vídeo de 1 min 15 s · textos en inglés", "play": "Reproducir el vídeo", "close": "Cerrar"}, "ca": {"t": "Mira Eco’clock Network en un minut", "p": "Un vídeo breu sobre què és Eco’clock Network i com t’hi pots sumar amb el teu equip.", "n": "Vídeo d’1 min 15 s · textos en anglès", "play": "Reprodueix el vídeo", "close": "Tanca"}, "eu": {"t": "Ikusi Eco’clock Network minutu batean", "p": "Bideo labur bat Eco’clock Network zer den eta zure ekipoarekin nola batu zaitezkeen azaltzeko.", "n": "1 min 15 s-ko bideoa · testuak ingelesez", "play": "Erreproduzitu bideoa", "close": "Itxi"}, "en": {"t": "See Eco’clock Network in a minute", "p": "A short video about what Eco’clock Network is and how you can join in with your computer.", "n": "1 min 15 s video · text in English", "play": "Play the video", "close": "Close"}, "fr": {"t": "Découvrez Eco’clock Network en une minute", "p": "Une courte vidéo sur ce qu’est Eco’clock Network et sur la façon de vous joindre à nous avec votre ordinateur.", "n": "Vidéo de 1 min 15 s · textes en anglais", "play": "Lire la vidéo", "close": "Fermer"}, "de": {"t": "Eco’clock Network in einer Minute", "p": "Ein kurzes Video darüber, was Eco’clock Network ist und wie du mit deinem Computer mitmachen kannst.", "n": "Video, 1 Min. 15 Sek. · Texte auf Englisch", "play": "Video abspielen", "close": "Schließen"}, "it": {"t": "Scopri Eco’clock Network in un minuto", "p": "Un breve video su cos’è Eco’clock Network e su come puoi unirti con il tuo computer.", "n": "Video di 1 min 15 s · testi in inglese", "play": "Riproduci il video", "close": "Chiudi"}, "pt": {"t": "Conheça o Eco’clock Network em um minuto", "p": "Um vídeo curto sobre o que é o Eco’clock Network e como pode participar com o seu computador.", "n": "Vídeo de 1 min 15 s · textos em inglês", "play": "Reproduzir o vídeo", "close": "Fechar"}, "zh": {"t": "一分钟了解 Eco’clock Network", "p": "一段简短的视频，介绍 Eco’clock Network 是什么，以及你如何用自己的电脑加入。", "n": "视频时长 1 分 15 秒 · 文字为英文", "play": "播放视频", "close": "关闭"}, "ja": {"t": "1 分でわかる Eco’clock Network", "p": "Eco’clock Network とは何か、あなたのパソコンでどう参加できるかを紹介する短い動画です。", "n": "動画の長さ 1 分 15 秒 · 文字は英語", "play": "動画を再生", "close": "閉じる"}, "ru": {"t": "Eco’clock Network за одну минуту", "p": "Короткое видео о том, что такое Eco’clock Network и как присоединиться со своим компьютером.", "n": "Видео 1 мин 15 с · тексты на английском", "play": "Воспроизвести видео", "close": "Закрыть"}, "ar": {"t": "تعرّف على Eco’clock Network في دقيقة", "p": "فيديو قصير عن ماهية Eco’clock Network وكيف يمكنك المشاركة بجهازك.", "n": "فيديو مدته دقيقة و15 ثانية · النصوص بالإنجليزية", "play": "تشغيل الفيديو", "close": "إغلاق"}};
+  var SRC = "media/ecoclock-intro.mp4";
+  var dlg = document.getElementById("video-dialog");
+  var player = document.getElementById("video-player");
+  var openBtn = document.getElementById("video-open");
+  var closeBtn = document.getElementById("video-close");
+  if (!dlg || !player || !openBtn) return;
+
+  function applyLang() {
+    var lang = (document.documentElement.getAttribute("lang") || "es").split("-")[0];
+    var d = V[lang] || V.es;
+    Array.prototype.forEach.call(document.querySelectorAll("[data-v]"), function (el) { el.textContent = d[el.getAttribute("data-v")]; });
+    openBtn.setAttribute("aria-label", d.play + " — " + d.t);
+    dlg.setAttribute("aria-label", d.t);
+  }
+  document.addEventListener("ecoclock:langchange", applyLang);
+  applyLang();
+
+  function open() {
+    if (!player.getAttribute("src")) player.setAttribute("src", SRC);
+    if (typeof dlg.showModal === "function") dlg.showModal(); else dlg.setAttribute("open", "");
+    var p = player.play(); if (p && p.catch) p.catch(function () {});
+  }
+  function close() {
+    player.pause();
+    if (typeof dlg.close === "function") dlg.close(); else dlg.removeAttribute("open");
+    openBtn.focus();
+  }
+  openBtn.addEventListener("click", open);
+  closeBtn.addEventListener("click", close);
+  dlg.addEventListener("click", function (e) { if (e.target === dlg) close(); });   // clic fuera
+  dlg.addEventListener("close", function () { player.pause(); });                    // Esc
+})();
+</script>
+</body>
+</html>
