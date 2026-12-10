@@ -43,6 +43,7 @@ def health_check():
 Path("uploads").mkdir(exist_ok=True)
 
 # Routers
+from app.api import balance
 app.include_router(auth.router, prefix="/auth", tags=["auth"])
 app.include_router(me.router, prefix="/me", tags=["me"])
 app.include_router(tasks.router, prefix="/tasks", tags=["tasks"])
@@ -57,6 +58,7 @@ app.include_router(impact.router)
 app.include_router(impact_scope.router)
 app.include_router(admin_validation.router)
 app.include_router(admin_campaigns.router)
+app.include_router(balance.router)
 
 # Estáticos y panel admin
 app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
