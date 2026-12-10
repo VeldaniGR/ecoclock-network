@@ -41,7 +41,7 @@ def compute(payload: dict) -> dict[str, Any]:
     """
     start = time.perf_counter()
     unit_id = payload.get("unit_id", "unknown")
-    bbox = payload["bbox"]
+    bbox = payload.get("bbox")
     params = payload.get("params", {})
     source = payload.get("source", {})
 
@@ -59,6 +59,8 @@ def compute(payload: dict) -> dict[str, Any]:
     error: Optional[str] = None
 
     try:
+        if not isinstance(bbox, dict):
+            raise ValueError("payload sin bbox: no se puede consultar GBIF")
         taxon_key = _resolve_taxon_key(taxon) if taxon else None
         offset = 0
         while fetched < max_records:

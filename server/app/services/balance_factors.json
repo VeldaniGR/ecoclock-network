@@ -1,5 +1,5 @@
 {
-  "version": "1.1.0",
+  "version": "1.2.0",
   "updated_at": "2026-12-10T12:00:00Z",
   "negative": {
     "ia": {
@@ -19,8 +19,19 @@
     }
   },
   "actividad": {
-    "temas_medibles": ["arctic", "biodiversity"],
-    "etiqueta": "tareas completadas con datos medibles"
+    "temas_contabilizados": [
+      "arctic",
+      "biodiversity",
+      "fungi",
+      "ndvi",
+      "posidonia"
+    ],
+    "etiqueta": "tareas completadas en fase beta (resultados de prueba)",
+    "fase": "beta",
+    "mostrar_eficiencia": false,
+    "metodos_reales": [
+      "gbif_occurrence_count"
+    ]
   },
-  "notes": "Factores conservadores. Hosting prorrateado desde inicio_operacion (Contabo). Netlify y dominio no estimados. El area no se publica hasta que las tareas guarden geometria real revisada."
+  "notes": "Factores conservadores. Hosting prorrateado desde inicio_operacion (Contabo). Netlify y dominio no estimados. El area no se publica hasta que las tareas guarden geometria real revisada. Fase beta: los resultados de las tareas son aun simulados (placeholder); no se publica area ni eficiencia. metodos_reales: solo resultados con ese method cuentan como medicion real. formula_bands (arctic) excluido: bandas de relleno."
 }

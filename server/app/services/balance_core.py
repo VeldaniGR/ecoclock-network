@@ -78,8 +78,11 @@ def compute_public_balance(factors: dict[str, Any], consultas: int,
     if total != stats.get("total", total):
         raise ValueError("stats inconsistentes: total != suma por_tema")
 
+    act = factors.get("actividad", {})
+    reales = stats.get("reales") or {"total": 0, "por_tema": {}}
+    n_reales = int(reales.get("total", 0))
     r = lambda x, n=3: round(x, n)
-    return {
+    out = {
         "actualizado": ahora.isoformat(),
         "factors_version": factors["version"],
         "huella": {
@@ -92,16 +95,23 @@ def compute_public_balance(factors: dict[str, Any], consultas: int,
             },
         },
         "actividad": {
-            "etiqueta": factors.get("actividad", {}).get("etiqueta", "tareas completadas"),
+            "etiqueta": act.get("etiqueta", "tareas completadas"),
             "tareas_completadas": total,
             "por_tema": por_tema,
             "usuarios": int(stats.get("usuarios", 0)),
             "unidades_unicas": stats.get("unidades_unicas", {}),
+            "resultados_reales": {
+                "tareas": n_reales,
+                "por_tema": {k: int(v) for k, v in reales.get("por_tema", {}).items()},
+            },
+            "fase": act.get("fase", "beta"),
             "criterio": "1 tarea = 1 usuario = 1 revision (sin consenso)",
         },
-        "eficiencia": {
-            "tareas_por_litro": _ratio(total, neg["agua_litros"]),
-            "tareas_por_kwh": _ratio(total, neg["energia_kwh"]),
-            "nota": "Mide actividad por recurso consumido, no impacto ambiental.",
-        },
     }
+    if act.get("mostrar_eficiencia", False):
+        out["eficiencia"] = {
+            "tareas_por_litro": _ratio(n_reales, neg["agua_litros"]),
+            "tareas_por_kwh": _ratio(n_reales, neg["energia_kwh"]),
+            "nota": "Mide actividad por recurso consumido, no impacto ambiental.",
+        }
+    return out
