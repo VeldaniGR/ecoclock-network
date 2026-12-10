@@ -60,8 +60,27 @@ def _compute_posidonia(payload: dict[str, Any]) -> dict[str, Any]:
 
 
 
+def _gbif_compute():
+    """Devuelve compute() de biodiversity.py (consulta GBIF real) o None si no se puede importar."""
+    import importlib
+    for mod in ("client.biodiversity", "biodiversity"):
+        try:
+            return importlib.import_module(mod).compute
+        except ImportError:
+            continue
+    return None
+
+
 def _compute_biodiversity(payload: dict[str, Any]) -> dict[str, Any]:
-    """Stub beta: riqueza de especies. Producción: consulta GBIF real o worker offline."""
+    """Consulta GBIF real; si biodiversity.py no está disponible, usa el stub (method=placeholder)."""
+    gbif = _gbif_compute()
+    if gbif is not None:
+        return gbif(payload)
+    return _compute_biodiversity_stub(payload)
+
+
+def _compute_biodiversity_stub(payload: dict[str, Any]) -> dict[str, Any]:
+    """Stub beta: riqueza de especies simulada."""
     unit_id = payload.get("unit_id") or "unknown"
     params = payload.get("params") or {}
     metric = params.get("metric") or "species_richness"
