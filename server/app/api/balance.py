@@ -21,42 +21,62 @@ TTL_SECONDS = 600
 _cache: dict[str, Any] = {"t": 0.0, "data": None}
 
 
-async def get_task_stats(temas: list[str], metodos_reales: list[str]) -> dict[str, Any]:
+async def get_task_stats(temas: list[str]) -> dict[str, Any]:
+    """Estadísticas públicas con el modelo de confirmaciones múltiples.
+
+    - por_tema / total: tareas con al menos un resultado.
+    - reales: tareas con al menos un resultado REAL (results.is_real).
+    - verificadas: tareas confirmadas por el número requerido de usuarios distintos.
+    """
     async with AsyncSessionLocal() as db:
         rows = (await db.execute(
-            text("SELECT theme, COUNT(*) AS n FROM tasks "
-                 "WHERE status = 'done' AND theme = ANY(:temas) GROUP BY theme"),
+            text("SELECT t.theme, COUNT(DISTINCT t.id) AS n "
+                 "FROM tasks t JOIN results r ON r.task_id = t.id "
+                 "WHERE t.theme = ANY(:temas) GROUP BY t.theme"),
             {"temas": temas},
         )).all()
         por_tema = {r.theme: int(r.n) for r in rows}
 
+        rows = (await db.execute(
+            text("SELECT t.theme, COUNT(DISTINCT t.id) AS n "
+                 "FROM tasks t JOIN results r ON r.task_id = t.id "
+                 "WHERE r.is_real AND t.theme = ANY(:temas) GROUP BY t.theme"),
+            {"temas": temas},
+        )).all()
+        reales_por_tema = {r.theme: int(r.n) for r in rows}
+
+        rows = (await db.execute(
+            text("SELECT theme, COUNT(*) AS n FROM tasks "
+                 "WHERE verification_status = 'verified' AND theme = ANY(:temas) "
+                 "GROUP BY theme"),
+            {"temas": temas},
+        )).all()
+        verificadas_por_tema = {r.theme: int(r.n) for r in rows}
+
+        resultados_reales = (await db.execute(
+            text("SELECT COUNT(*) FROM results r JOIN tasks t ON t.id = r.task_id "
+                 "WHERE r.is_real AND t.theme = ANY(:temas)"),
+            {"temas": temas},
+        )).scalar() or 0
+
         usuarios = (await db.execute(
-            text("SELECT COUNT(DISTINCT user_id) FROM tasks "
-                 "WHERE status = 'done' AND theme = ANY(:temas)"),
+            text("SELECT COUNT(DISTINCT r.user_id) FROM results r "
+                 "JOIN tasks t ON t.id = r.task_id "
+                 "WHERE r.is_real AND t.theme = ANY(:temas)"),
             {"temas": temas},
         )).scalar() or 0
 
         tiles = (await db.execute(
-            text("SELECT COUNT(DISTINCT payload::jsonb->>'tile_id') FROM tasks "
-                 "WHERE status = 'done' AND theme = 'arctic'"),
+            text("SELECT COUNT(DISTINCT t.payload::jsonb->>'tile_id') "
+                 "FROM tasks t JOIN results r ON r.task_id = t.id "
+                 "WHERE r.is_real AND t.theme = 'arctic'"),
         )).scalar() or 0
 
         unidades = (await db.execute(
-            text("SELECT COUNT(DISTINCT payload::jsonb->>'unit_id') FROM tasks "
-                 "WHERE status = 'done' AND theme = 'biodiversity'"),
+            text("SELECT COUNT(DISTINCT t.payload::jsonb->>'unit_id') "
+                 "FROM tasks t JOIN results r ON r.task_id = t.id "
+                 "WHERE r.is_real AND t.theme = 'biodiversity'"),
         )).scalar() or 0
-
-        reales_por_tema: dict[str, int] = {}
-        if metodos_reales:
-            rows = (await db.execute(
-                text("SELECT t.theme, COUNT(DISTINCT t.id) AS n "
-                     "FROM tasks t JOIN results r ON r.task_id = t.id "
-                     "WHERE t.status = 'done' "
-                     "AND r.output::jsonb->>'method' = ANY(:metodos) "
-                     "GROUP BY t.theme"),
-                {"metodos": metodos_reales},
-            )).all()
-            reales_por_tema = {r.theme: int(r.n) for r in rows}
 
     return {
         "reales": {"total": sum(reales_por_tema.values()), "por_tema": reales_por_tema},
@@ -66,6 +86,15 @@ async def get_task_stats(temas: list[str], metodos_reales: list[str]) -> dict[st
         "unidades_unicas": {
             "escenas_sentinel2_arctic": int(tiles),
             "unidades_biodiversidad": int(unidades),
+        },
+        "verificadas": {
+            "total": sum(verificadas_por_tema.values()),
+            "por_tema": verificadas_por_tema,
+        },
+        "confirmaciones": {
+            "resultados_reales": int(resultados_reales),
+            "requeridas_min": 3,
+            "requeridas_max": 5,
         },
     }
 
@@ -78,8 +107,11 @@ async def balance() -> dict[str, Any]:
         factors = load_factors()
         temas = factors["actividad"]["temas_contabilizados"]
         consultas = factors["negative"]["ia"]["consultas_totales"]
-        stats = await get_task_stats(temas, factors["actividad"].get("metodos_reales", []))
+        stats = await get_task_stats(temas)
         data = compute_public_balance(factors, consultas, stats)
+        # Campos nuevos (el núcleo de balance no los conoce)
+        data["verificadas"] = stats["verificadas"]
+        data["confirmaciones"] = stats["confirmaciones"]
         _cache.update(t=time.time(), data=data)
         return data
     except Exception:

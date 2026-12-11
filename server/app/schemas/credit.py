@@ -9,6 +9,10 @@ class CreditOut(BaseModel):
     amount: float = Field(ge=0, description="Créditos concedidos (no negativo)")
     task_id: int
     granted_at: datetime
+    state: str = Field(
+        "provisional",
+        description="provisional (a la espera de confirmaciones) | consolidated (tarea verificada)",
+    )
 
 
 class LevelInfo(BaseModel):
@@ -30,6 +34,12 @@ class CreditsSummary(BaseModel):
     user_id: int
     username: str
     total: float = Field(ge=0, description="Suma total de créditos del usuario")
+    total_provisional: float = Field(
+        0, ge=0, description="Créditos a la espera de que la tarea reúna sus confirmaciones"
+    )
+    total_consolidated: float = Field(
+        0, ge=0, description="Créditos de tareas ya verificadas por varios usuarios"
+    )
     recent: list[CreditOut] = Field(
         default_factory=list,
         description="Últimos créditos concedidos (más recientes primero)",
@@ -43,7 +53,7 @@ class CreditsSummary(BaseModel):
         description="Conteo de resultados: flutter_mobile | gui | cli | unknown",
     )
     # Dashboard / gamificación (fase A)
-    tasks_done: int = Field(0, ge=0, description="Resultados enviados por el usuario")
+    tasks_done: int = Field(0, ge=0, description="Resultados reales enviados por el usuario")
     credits_this_week: float = Field(
         0, ge=0, description="Créditos concedidos desde el lunes 00:00 UTC"
     )

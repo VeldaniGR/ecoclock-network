@@ -52,12 +52,16 @@ async def get_my_credits(
     current_user: User = Depends(get_current_user),
 ):
     """Devuelve el resumen de créditos del usuario autenticado."""
-    total_row = await db.execute(
-        select(func.coalesce(func.sum(Credit.amount), 0.0)).where(
-            Credit.user_id == current_user.id
-        )
+    # Créditos por estado: provisional (a la espera de confirmaciones) y consolidado
+    state_rows = await db.execute(
+        select(Credit.state, func.coalesce(func.sum(Credit.amount), 0.0))
+        .where(Credit.user_id == current_user.id)
+        .group_by(Credit.state)
     )
-    total = float(total_row.scalar_one())
+    by_state = {str(s): float(v) for s, v in state_rows.all()}
+    total_provisional = by_state.get("provisional", 0.0)
+    total_consolidated = by_state.get("consolidated", 0.0)
+    total = total_provisional + total_consolidated
 
     rows = await db.execute(
         select(Credit)
@@ -69,8 +73,7 @@ async def get_my_credits(
 
     mode_rows = await db.execute(
         select(Result.client_mode, func.count())
-        .join(Task, Task.id == Result.task_id)
-        .where(Task.user_id == current_user.id)
+        .where(Result.user_id == current_user.id, Result.is_real.is_(True))
         .group_by(Result.client_mode)
     )
     by_mode: dict[str, int] = {}
@@ -80,8 +83,7 @@ async def get_my_credits(
 
     client_rows = await db.execute(
         select(Result.client, func.count())
-        .join(Task, Task.id == Result.task_id)
-        .where(Task.user_id == current_user.id)
+        .where(Result.user_id == current_user.id, Result.is_real.is_(True))
         .group_by(Result.client)
     )
     by_client: dict[str, int] = {}
@@ -93,8 +95,7 @@ async def get_my_credits(
     tasks_row = await db.execute(
         select(func.count())
         .select_from(Result)
-        .join(Task, Task.id == Result.task_id)
-        .where(Task.user_id == current_user.id)
+        .where(Result.user_id == current_user.id, Result.is_real.is_(True))
     )
     tasks_done = int(tasks_row.scalar_one() or 0)
 
@@ -138,7 +139,7 @@ async def get_my_credits(
     type_rows = await db.execute(
         select(Task.payload, Task.name)
         .join(Result, Result.task_id == Task.id)
-        .where(Task.user_id == current_user.id)
+        .where(Result.user_id == current_user.id, Result.is_real.is_(True))
     )
     task_types_set: set[str] = set()
     for payload, name in type_rows.all():
@@ -168,6 +169,8 @@ async def get_my_credits(
         user_id=current_user.id,
         username=current_user.username,
         total=total,
+        total_provisional=total_provisional,
+        total_consolidated=total_consolidated,
         recent=[CreditOut.model_validate(c, from_attributes=True) for c in recent],
         by_mode=by_mode,
         by_client=by_client,

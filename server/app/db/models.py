@@ -82,7 +82,7 @@ class TaskAssignment(Base):
 class Result(Base):
     __tablename__ = "results"
     id = Column(Integer, primary_key=True, index=True)
-    task_id = Column(Integer, ForeignKey("tasks.id"), nullable=False)
+    task_id = Column(Integer, ForeignKey("tasks.id"), nullable=False, index=True)
     output = Column(Text, nullable=False)
     compute_time_sec = Column(Float, nullable=True)
     client = Column(String, nullable=True)        # flutter_mobile | gui | cli
@@ -97,7 +97,7 @@ class Credit(Base):
     __tablename__ = "credits"
     id = Column(Integer, primary_key=True, index=True)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
-    task_id = Column(Integer, ForeignKey("tasks.id"), nullable=False)
+    task_id = Column(Integer, ForeignKey("tasks.id"), nullable=False, index=True)
     amount = Column(Float, nullable=False, default=1.0)
     granted_at = Column(DateTime, default=utcnow, nullable=False)
     state = Column(
