@@ -1,9 +1,11 @@
 """Modelos de la base de datos: User, Task, Result, Credit."""
+import json
 from datetime import datetime, timezone
 from sqlalchemy import (
     Column, DateTime, Float, ForeignKey, Integer, String, Text,
     Boolean, UniqueConstraint
 )
+from sqlalchemy import event
 from sqlalchemy.orm import relationship
 from app.db.database import Base
 
@@ -36,6 +38,46 @@ class Task(Base):
     results = relationship("Result", back_populates="task")
     credits = relationship("Credit", back_populates="task")
     theme = Column(String(40), nullable=True, index=True)
+    # Verificación por confirmaciones múltiples
+    task_type = Column(String(40), nullable=True, index=True)  # biodiversity | ndvi | posidonia...
+    required_confirmations = Column(Integer, nullable=False, default=3, server_default="3")
+    verification_status = Column(
+        String(12), nullable=False, default="open", server_default="open", index=True
+    )  # open | verified | disputed
+    verified_at = Column(DateTime, nullable=True)
+    assignments = relationship("TaskAssignment", back_populates="task")
+
+
+@event.listens_for(Task, "before_insert")
+def _fill_task_type(mapper, connection, target):
+    """Rellena task_type desde el payload para que los seeds no tengan que tocarse."""
+    if target.task_type:
+        return
+    try:
+        raw = target.payload
+        data = json.loads(raw) if isinstance(raw, str) else (raw or {})
+        t = str(data.get("type") or "").lower()
+        target.task_type = t or None
+    except Exception:
+        pass
+
+
+class TaskAssignment(Base):
+    """Asignación de una tarea a un usuario (una por usuario y tarea)."""
+    __tablename__ = "task_assignments"
+
+    id = Column(Integer, primary_key=True, index=True)
+    task_id = Column(Integer, ForeignKey("tasks.id"), nullable=False, index=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    assigned_at = Column(DateTime, nullable=False, default=utcnow)
+    submitted_at = Column(DateTime, nullable=True)
+
+    task = relationship("Task", back_populates="assignments")
+
+    __table_args__ = (
+        UniqueConstraint("task_id", "user_id", name="uq_task_assignment_task_user"),
+    )
+
 
 class Result(Base):
     __tablename__ = "results"
@@ -46,6 +88,9 @@ class Result(Base):
     client = Column(String, nullable=True)        # flutter_mobile | gui | cli
     client_mode = Column(String, nullable=True)   # manual | auto
     created_at = Column(DateTime, default=utcnow)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=True, index=True)
+    is_real = Column(Boolean, nullable=False, default=False, server_default="false")
+    agrees = Column(Boolean, nullable=True)  # None = sin evaluar; True/False tras el consenso
     task = relationship("Task", back_populates="results")
 
 class Credit(Base):
@@ -55,6 +100,10 @@ class Credit(Base):
     task_id = Column(Integer, ForeignKey("tasks.id"), nullable=False)
     amount = Column(Float, nullable=False, default=1.0)
     granted_at = Column(DateTime, default=utcnow, nullable=False)
+    state = Column(
+        String(12), nullable=False, default="provisional", server_default="provisional", index=True
+    )  # provisional | consolidated
+    consolidated_at = Column(DateTime, nullable=True)
     user = relationship("User", back_populates="credits")
     task = relationship("Task", back_populates="credits")
 

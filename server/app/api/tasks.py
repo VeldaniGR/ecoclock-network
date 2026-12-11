@@ -1,153 +1,31 @@
-"""Endpoints de tareas: descarga y envío de resultados."""
+"""Endpoints de tareas: descarga y envío de resultados (con confirmaciones múltiples)."""
 from datetime import datetime, timezone
 import json
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select
+from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.auth import get_current_user
 from app.core.config import settings
 from app.db.database import get_db
-from app.db.models import Credit, Result, Task, User
+from app.db.models import Credit, Result, Task, TaskAssignment, User
 from app.schemas.task import ResultResponse, TaskResponse, TaskSubmit
 from app.services.campaigns import get_user_campaign
+from app.services.verification import (
+    ASSIGNMENT_TTL,
+    MAX_CONFIRMATIONS,
+    REAL_TYPES,
+    evaluate_task,
+    is_real_output,
+    utcnow_naive,
+)
 
 router = APIRouter()
 
-async def _create_dummy_ndvi_task(db: AsyncSession) -> Task:
-	"""Crea una tarea dummy de cálculo NDVI si no hay tareas pendientes."""
-	payload = {
-		"type": "ndvi",
-		"tile_id": "S2A_MSIL1C_20250615_T31TGL",
-		"bands": {
-			"red": 0.08,
-			"nir": 0.42,
-		},
-		"description": "Calcular NDVI (Normalized Difference Vegetation Index) sobre una imagen Sentinel-2 simulada.",
-	}
-	task = Task(name="ndvi-dummy", payload=json.dumps(payload), status="pending")
-	db.add(task)
-	await db.commit()
-	await db.refresh(task)
-	return task
-
-async def _ensure_pending_tasks(db: AsyncSession, min_pending: int = 3) -> None:
-    """Si hay pocas tareas pending, inserta un lote sintético (NDVI + Posidonia + fungi)."""
-    from sqlalchemy import func
-
-    count = (
-        await db.execute(
-            select(func.count()).select_from(Task).where(Task.status == "pending")
-        )
-    ).scalar() or 0
-    if count >= min_pending:
-        return
-
-    now = datetime.now(timezone.utc).replace(tzinfo=None)
-    batch = []
-
-    for i in range(3):
-        batch.append(
-            Task(
-                name=f"ndvi-auto-{i}-{int(now.timestamp())}",
-                theme="ndvi",
-                payload=json.dumps(
-                    {
-                        "type": "ndvi",
-                        "version": 1,
-                        "tile_id": f"AUTO_NDVI_{i}",
-                        "bands": {"red": 0.08 + i * 0.01, "nir": 0.36 + i * 0.02},
-                        "description": "NDVI auto (API refill)",
-                    }
-                ),
-                status="pending",
-                created_at=now,
-            )
-        )
-    for i in range(2):
-        batch.append(
-            Task(
-                name=f"posidonia-auto-{i}-{int(now.timestamp())}",
-                theme="posidonia",
-                payload=json.dumps(
-                    {
-                        "type": "posidonia",
-                        "version": 1,
-                        "unit_id": f"POS-AUTO-{i:04d}",
-                        "region": "Illes Balears",
-                        "params": {"metric": "surface_m2", "method": "placeholder"},
-                        "description": "Posidonia auto (API refill)",
-                    }
-                ),
-                status="pending",
-                created_at=now,
-            )
-        )
-    for i, sp in enumerate(["Boletus edulis", "Cantharellus cibarius"]):
-        slug = sp.lower().replace(" ", "-")
-        batch.append(
-            Task(
-                name=f"fungi-auto-{slug}-{int(now.timestamp())}",
-                theme="fungi",
-                payload=json.dumps(
-                    {
-                        "type": "biodiversity",
-                        "subtype": "fungi",
-                        "version": 1,
-                        "unit_id": f"FUNGI-AUTO-{i:04d}",
-                        "taxon": sp,
-                        "region": "Mediterraneo",
-                        "params": {"metric": "presence_score", "method": "placeholder"},
-                        "description": f"Fungi auto (API refill): {sp}",
-                    }
-                ),
-                status="pending",
-                created_at=now,
-            )
-        )
-
-
-    # Ártico (mapa de impacto / Navegantes del hielo)
-    arctic_aois = [
-        {"id": "svalbard", "label": "Svalbard", "min_lon": 15.3, "min_lat": 78.15, "max_lon": 15.9, "max_lat": 78.35},
-        {"id": "ilulissat", "label": "Groenlandia Ilulissat", "min_lon": -51.5, "min_lat": 69.0, "max_lon": -50.5, "max_lat": 69.5},
-        {"id": "bjornoya", "label": "Bjornoya", "min_lon": 18.5, "min_lat": 74.3, "max_lon": 19.5, "max_lat": 74.6},
-    ]
-    for i, aoi in enumerate(arctic_aois):
-        batch.append(
-            Task(
-                name=f"arctic-auto-{aoi['id']}-{int(now.timestamp())}",
-                theme="arctic",
-                payload=json.dumps(
-                    {
-                        "type": "ndvi",
-                        "version": 1,
-                        "tile_id": f"AUTO_ARCTIC_{aoi['id'].upper()}_{i}",
-                        "bbox": {
-                            "min_lon": aoi["min_lon"],
-                            "min_lat": aoi["min_lat"],
-                            "max_lon": aoi["max_lon"],
-                            "max_lat": aoi["max_lat"],
-                            "crs": "EPSG:4326",
-                        },
-                        "aoi_label": aoi["label"],
-                        "region": "arctic",
-                        "bands": {"red": 0.05 + i * 0.01, "nir": 0.20 + i * 0.02},
-                        "description": f"NDVI auto Artico (API refill): {aoi['label']}",
-                        "params": {"theme": "arctic_ice_melt"},
-                    }
-                ),
-                status="pending",
-                created_at=now,
-            )
-        )
-
-    for t in batch:
-        db.add(t)
-    await db.commit()
-
-
+# NOTA: se eliminaron _create_dummy_ndvi_task y _ensure_pending_tasks. Rellenaban la cola
+# con tareas sintéticas (bandas inventadas, fungi sin bbox...) que acababan en placeholder.
+# Las tareas deben crearse solo con los seeds reales.
 
 
 async def _bump_expedition_progress(
@@ -258,54 +136,99 @@ async def _bump_expedition_progress(
     return celebration
 
 
+def _available_query(user_id: int, stale, theme: str | None):
+    """Tareas abiertas que este usuario puede confirmar.
+
+    Una tarea admite más asignaciones mientras (resultados reales + asignaciones vivas)
+    sea menor que lo que necesita: required_confirmations, o hasta MAX_CONFIRMATIONS si
+    ya hay suficientes resultados pero no coinciden.
+    """
+    real_count = (
+        select(func.count(Result.id))
+        .where(Result.task_id == Task.id, Result.is_real.is_(True))
+        .correlate(Task)
+        .scalar_subquery()
+    )
+    active_count = (
+        select(func.count(TaskAssignment.id))
+        .where(
+            TaskAssignment.task_id == Task.id,
+            TaskAssignment.submitted_at.is_(None),
+            TaskAssignment.assigned_at > stale,
+        )
+        .correlate(Task)
+        .scalar_subquery()
+    )
+    wanted = case(
+        (real_count < Task.required_confirmations, Task.required_confirmations),
+        else_=MAX_CONFIRMATIONS,
+    )
+    mine = select(TaskAssignment.task_id).where(TaskAssignment.user_id == user_id)
+
+    q = select(Task).where(
+        Task.verification_status == "open",
+        Task.task_type.in_(sorted(REAL_TYPES)),
+        Task.id.not_in(mine),
+        (real_count + active_count) < wanted,
+    )
+    if theme:
+        q = q.where(Task.theme == theme)
+    # Primero las que ya tienen más confirmaciones (se cierran antes), luego por id
+    return (
+        q.order_by(real_count.desc(), Task.id)
+        .limit(1)
+        .with_for_update(skip_locked=True, of=Task)
+    )
+
+
 @router.get("/next", response_model=TaskResponse)
 async def get_next_task(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Devuelve la siguiente tarea pendiente para el usuario autenticado."""
-    # Campaña del usuario: primero se sirven las tareas de su temática
-    campaign = await get_user_campaign(db, current_user.id)
+    """Devuelve la tarea en curso del usuario o le asigna una nueva que pueda confirmar."""
+    now = utcnow_naive()
+    stale = now - ASSIGNMENT_TTL
 
-    await _ensure_pending_tasks(db, min_pending=3)
+    # 1) Si ya tiene una tarea asignada sin enviar, se le devuelve la misma
+    #    (antes cada llamada a /next dejaba una tarea nueva atascada en 'assigned').
+    own = await db.execute(
+        select(Task)
+        .join(TaskAssignment, TaskAssignment.task_id == Task.id)
+        .where(
+            TaskAssignment.user_id == current_user.id,
+            TaskAssignment.submitted_at.is_(None),
+            TaskAssignment.assigned_at > stale,
+            Task.verification_status == "open",
+        )
+        .order_by(TaskAssignment.id)
+        .limit(1)
+    )
+    task = own.scalar_one_or_none()
 
-    task = None
-    if campaign and campaign.theme:
-        result = await db.execute(
-            select(Task)
-            .where(Task.status == "pending", Task.theme == campaign.theme)
-            .order_by(Task.id)
-            .limit(1)
-        )
-        task = result.scalar_one_or_none()
-    if not task:  # sin tareas de su temática: cualquiera, como hasta ahora
-        result = await db.execute(
-            select(Task).where(Task.status == "pending").order_by(Task.id).limit(1)
-        )
-        task = result.scalar_one_or_none()
-    if not task:
-        # Último recurso (no debería ocurrir tras _ensure_pending_tasks)
-        task = Task(
-            name="ndvi-dummy",
-            payload=json.dumps(
-                {
-                    "type": "ndvi",
-                    "tile_id": "S2A_DUMMY",
-                    "bands": {"red": 0.08, "nir": 0.42},
-                    "description": "NDVI dummy fallback",
-                }
-            ),
-            status="pending",
-        )
-        db.add(task)
+    # 2) Si no, una nueva: primero de la temática de su campaña, luego cualquiera
+    if task is None:
+        campaign = await get_user_campaign(db, current_user.id)
+        if campaign and campaign.theme:
+            task = (
+                await db.execute(_available_query(current_user.id, stale, campaign.theme))
+            ).scalar_one_or_none()
+        if task is None:
+            task = (
+                await db.execute(_available_query(current_user.id, stale, None))
+            ).scalar_one_or_none()
+        if task is None:
+            raise HTTPException(
+                status_code=404,
+                detail="No hay tareas disponibles ahora mismo. Vuelve a intentarlo más tarde.",
+            )
+
+        db.add(TaskAssignment(task_id=task.id, user_id=current_user.id, assigned_at=now))
+        task.status = "assigned"
+        task.user_id = current_user.id  # último asignado (compatibilidad con otros módulos)
+        task.assigned_at = now
         await db.commit()
         await db.refresh(task)
-
-    task.status = "assigned"
-    task.user_id = current_user.id
-    task.assigned_at = datetime.now(timezone.utc).replace(tzinfo=None)
-    await db.commit()
-    await db.refresh(task)
 
     if isinstance(task.payload, str):
         task.payload = json.loads(task.payload)
@@ -315,95 +238,118 @@ async def get_next_task(
 
 @router.post("/submit", response_model=ResultResponse, status_code=201)
 async def submit_result(
-	submission: TaskSubmit,
-	db: AsyncSession = Depends(get_db),
-	current_user: User = Depends(get_current_user),
+    submission: TaskSubmit,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
-	"""Recibe el resultado de una tarea procesada por el cliente."""
-	result = await db.execute(select(Task).where(Task.id == submission.task_id))
-	task = result.scalar_one_or_none()
-	if not task:
-		raise HTTPException(status_code=404, detail="Tarea no encontrada")
-	if task.user_id != current_user.id:
-		raise HTTPException(status_code=403, detail="Esta tarea no te pertenece")
-	if task.status == "done":
-		raise HTTPException(status_code=409, detail="Esta tarea ya fue completada")
-	from app.services.validate_output import OutputValidationError, validate_output
-	try:
-		_payload = task.payload
-		if isinstance(_payload, str):
-			_payload = json.loads(_payload)
-		validated = validate_output(_payload, submission.output)
-	except OutputValidationError as e:
-		raise HTTPException(status_code=422, detail=f"Output inválido: {e}") from e
-	except Exception as e:
-		raise HTTPException(status_code=422, detail=f"Output no válido: {e}") from e
+    """Recibe el resultado de una tarea procesada por el cliente."""
+    task = (
+        await db.execute(select(Task).where(Task.id == submission.task_id))
+    ).scalar_one_or_none()
+    if not task:
+        raise HTTPException(status_code=404, detail="Tarea no encontrada")
 
-	result_row = Result(
-		task_id=task.id,
-		output=json.dumps(validated),
-		compute_time_sec=submission.compute_time_sec,
-		client=submission.client,
-		client_mode=submission.client_mode,
-	)
-	task.status = "done"
-	task.completed_at = datetime.now(timezone.utc)
-	# Créditos = base + bonus por tiempo (acotado)
-	compute_sec = float(submission.compute_time_sec or 0.0)
-	if compute_sec < 0:
-		compute_sec = 0.0
-	capped = min(compute_sec, settings.CREDITS_COMPUTE_CAP_SEC)
-	amount = settings.CREDITS_PER_TASK + (
-		settings.CREDITS_PER_COMPUTE_SEC * capped
-	)
-	amount = round(amount, 4)
-	credit = Credit(
-		user_id=current_user.id,
-		task_id=task.id,
-		amount=amount,
-	)
-	db.add(result_row)
-	db.add(credit)
-	await db.commit()
-	await db.refresh(result_row)
-	# Progreso expedición mensual (no bloquea la respuesta si falla)
-	try:
-		await _bump_expedition_progress(
-			db, task.payload, user_id=current_user.id, task_theme=task.theme
-		)
-	except Exception:
-		pass
+    assignment = (
+        await db.execute(
+            select(TaskAssignment).where(
+                TaskAssignment.task_id == task.id,
+                TaskAssignment.user_id == current_user.id,
+            )
+        )
+    ).scalar_one_or_none()
+    if assignment is None:
+        raise HTTPException(status_code=403, detail="Esta tarea no te pertenece")
+    if assignment.submitted_at is not None:
+        raise HTTPException(status_code=409, detail="Ya enviaste el resultado de esta tarea")
+    if task.verification_status != "open":
+        raise HTTPException(status_code=409, detail="Esta tarea ya fue verificada")
 
-	# Mapa de impacto: loseta de la campaña del usuario (o del tema de la tarea)
-	try:
-		from app.services.impact_assign import try_assign_hex_from_task
+    from app.services.validate_output import OutputValidationError, validate_output
 
-		tile_slug = None
-		campaign = await get_user_campaign(db, current_user.id, assign=False)
-		if campaign and getattr(campaign, "tile_slug", None):
-			tile_slug = campaign.tile_slug
-		elif task.theme in ("fungi", "autumn_fungi"):
-			tile_slug = "fungi"
-		elif task.theme == "arctic":
-			tile_slug = "arctic"
-		else:
-			tile_slug = "fungi"  # campaña actual por defecto
+    try:
+        _payload = task.payload
+        if isinstance(_payload, str):
+            _payload = json.loads(_payload)
+        validated = validate_output(_payload, submission.output)
+    except OutputValidationError as e:
+        raise HTTPException(status_code=422, detail=f"Output inválido: {e}") from e
+    except Exception as e:
+        raise HTTPException(status_code=422, detail=f"Output no válido: {e}") from e
 
-		color_by_tile = {
-			"arctic": "glacier",
-			"fungi": "mushroom",
-		}
-		color = color_by_tile.get(tile_slug, "forest")
+    real = is_real_output(_payload, validated)
+    now = utcnow_naive()
 
-		await try_assign_hex_from_task(
-			db,
-			user_id=current_user.id,
-			task_payload=task.payload,
-			tile_slug=tile_slug,
-			color=color,
-		)
-	except Exception:
-		pass
-	if isinstance(result_row.output, str):
-		result_row.output = json.loads(result_row.output)
-	return result_row
+    result_row = Result(
+        task_id=task.id,
+        user_id=current_user.id,
+        output=json.dumps(validated),
+        compute_time_sec=submission.compute_time_sec,
+        client=submission.client,
+        client_mode=submission.client_mode,
+        is_real=real,
+    )
+    db.add(result_row)
+    assignment.submitted_at = now
+
+    # Créditos solo por resultados reales; nacen como 'provisional' y se consolidan
+    # cuando la tarea queda verificada (evaluate_task).
+    if real:
+        compute_sec = float(submission.compute_time_sec or 0.0)
+        capped = min(max(compute_sec, 0.0), settings.CREDITS_COMPUTE_CAP_SEC)
+        amount = round(
+            settings.CREDITS_PER_TASK + settings.CREDITS_PER_COMPUTE_SEC * capped, 4
+        )
+        db.add(
+            Credit(
+                user_id=current_user.id,
+                task_id=task.id,
+                amount=amount,
+                state="provisional",
+            )
+        )
+
+    await db.flush()
+    if real:
+        await evaluate_task(db, task)
+    await db.commit()
+    await db.refresh(result_row)
+
+    # Progreso de expedición y mapa de impacto: solo con resultados reales
+    if real:
+        try:
+            await _bump_expedition_progress(
+                db, task.payload, user_id=current_user.id, task_theme=task.theme
+            )
+        except Exception:
+            pass
+
+        try:
+            from app.services.impact_assign import try_assign_hex_from_task
+
+            tile_slug = None
+            campaign = await get_user_campaign(db, current_user.id, assign=False)
+            if campaign and getattr(campaign, "tile_slug", None):
+                tile_slug = campaign.tile_slug
+            elif task.theme in ("fungi", "autumn_fungi"):
+                tile_slug = "fungi"
+            elif task.theme == "arctic":
+                tile_slug = "arctic"
+            else:
+                tile_slug = "fungi"  # campaña actual por defecto
+
+            color_by_tile = {"arctic": "glacier", "fungi": "mushroom"}
+            color = color_by_tile.get(tile_slug, "forest")
+
+            await try_assign_hex_from_task(
+                db,
+                user_id=current_user.id,
+                task_payload=task.payload,
+                tile_slug=tile_slug,
+                color=color,
+            )
+        except Exception:
+            pass
+
+    if isinstance(result_row.output, str):
+        result_row.output = json.loads(result_row.output)
+    return result_row
