@@ -29,7 +29,7 @@ from seed_arctic_tasks import ARCTIC_AOIS  # noqa: E402  (mismas zonas que el se
 
 DATASET_ID = "cmems_obs-si_arc_phy_nrt_l4_P1D"
 PRODUCT_ID = "SEAICE_ARC_PHY_AUTO_L4_MYNRT_011_024"
-MIN_VALID_FRACTION = 0.2  # zonas casi todo tierra no sirven para medir hielo
+MIN_VALID_FRACTION = 0.2  # por defecto; se cambia con --min-valid
 
 
 def clip_aoi(aoi: dict, max_lat: float, max_lon: float) -> dict:
@@ -115,7 +115,7 @@ async def main(args) -> None:
             sic10 = data["grid"]["sic10"]
             total = sum(len(r) for r in sic10)
             valid = sum(1 for r in sic10 for v in r if v is not None)
-            if not total or valid / total < MIN_VALID_FRACTION:
+            if not total or valid / total < args.min_valid:
                 print(f"  - {aoi['id']} {day}: casi todo tierra ({valid}/{total}), se omite")
                 continue
             p = make_payload(aoi, bbox, data)
@@ -152,5 +152,7 @@ if __name__ == "__main__":
     ap.add_argument("--days", type=int, default=1, help="Días consecutivos hacia atrás")
     ap.add_argument("--max-lat-span", type=float, default=0.5)
     ap.add_argument("--max-lon-span", type=float, default=1.0)
+    ap.add_argument("--min-valid", type=float, default=MIN_VALID_FRACTION,
+                    help="fracción mínima de celdas con dato (resto = tierra); por defecto 0.2")
     ap.add_argument("--dry-run", action="store_true")
     asyncio.run(main(ap.parse_args()))
