@@ -42,6 +42,8 @@ def validate_output(task_payload: Any, output: Any) -> dict[str, Any]:
         return _validate_posidonia(out, payload)
     if task_type == "biodiversity":
         return _validate_biodiversity(out, payload)
+    if task_type == "arctic_ice":
+        return _validate_arctic_ice(out, payload)
     # Tipos desconocidos: exigir al menos type + version
     _require(out, "type")
     return out
@@ -87,9 +89,34 @@ def _validate_biodiversity(out: dict[str, Any], payload: dict[str, Any]) -> dict
         raise OutputValidationError("value debe ser numérico")
     if float(v) < 0:
         raise OutputValidationError("riqueza no puede ser negativa")
-    if float(v) > 100_000:
-        raise OutputValidationError("value irrealmente alto para species_richness")
     expected = (payload.get("params") or {}).get("metric") or "species_richness"
+    # El tope de 100.000 solo tiene sentido para la riqueza de especies: un recuento de
+    # registros de GBIF (occurrences) puede superarlo con taxones comunes.
+    cap = 100_000 if out.get("metric") == "species_richness" else 1e9
+    if float(v) > cap:
+        raise OutputValidationError(f"value irrealmente alto para {out.get('metric')}")
     if out.get("metric") != expected and out.get("metric") != "species_richness":
         raise OutputValidationError(f"metric debe ser {expected}")
+    return out
+
+
+def _validate_arctic_ice(out: dict[str, Any], payload: dict[str, Any]) -> dict[str, Any]:
+    _require(out, "type", "value", "metric", "ice_area_km2", "ice_extent_km2",
+             "grid_sha256", "method")
+    if out.get("type") != "arctic_ice":
+        raise OutputValidationError("type debe ser 'arctic_ice'")
+    if out.get("metric") != "ice_area_km2":
+        raise OutputValidationError("metric debe ser ice_area_km2")
+    for key in ("value", "ice_area_km2", "ice_extent_km2"):
+        v = out.get(key)
+        if isinstance(v, bool) or not isinstance(v, (int, float)):
+            raise OutputValidationError(f"{key} debe ser numérico")
+        if float(v) < 0:
+            raise OutputValidationError(f"{key} no puede ser negativo")
+        if float(v) > 20_000:  # la ventana de una tarea mide como mucho unos miles de km2
+            raise OutputValidationError(f"{key} irrealmente alto")
+    # El cálculo debe haberse hecho sobre la rejilla de ESTA tarea
+    sha = payload.get("grid_sha256")
+    if sha and out.get("grid_sha256") != sha:
+        raise OutputValidationError("grid_sha256 no coincide con la rejilla de la tarea")
     return out

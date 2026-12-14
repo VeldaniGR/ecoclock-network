@@ -105,7 +105,7 @@ def compute_public_balance(factors: dict[str, Any], consultas: int,
                 "por_tema": {k: int(v) for k, v in reales.get("por_tema", {}).items()},
             },
             "fase": act.get("fase", "beta"),
-            "criterio": "1 tarea = 1 usuario = 1 revision (sin consenso)",
+            "criterio": "verificada cuando 3-5 usuarios distintos obtienen el mismo resultado",
         },
     }
     if act.get("mostrar_eficiencia", False):
