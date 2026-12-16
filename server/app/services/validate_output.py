@@ -37,7 +37,7 @@ def validate_output(task_payload: Any, output: Any) -> dict[str, Any]:
     task_type = (payload.get("type") or out.get("type") or "ndvi").lower()
 
     if task_type == "ndvi":
-        return _validate_ndvi(out)
+        return _validate_ndvi(out, payload)
     if task_type == "posidonia":
         return _validate_posidonia(out, payload)
     if task_type == "biodiversity":
@@ -49,15 +49,28 @@ def validate_output(task_payload: Any, output: Any) -> dict[str, Any]:
     return out
 
 
-def _validate_ndvi(out: dict[str, Any]) -> dict[str, Any]:
+def _check_chip_input(out: dict[str, Any], payload: dict[str, Any]) -> None:
+    """Tareas por chip (payload v2): el cálculo debe ser sobre ESTE chip."""
+    if not payload.get("chip"):
+        return  # tareas antiguas
+    _require(out, "input_hash", "method", "n_valid")
+    if out["input_hash"] != payload.get("input_hash"):
+        raise OutputValidationError("input_hash no coincide con el chip de la tarea")
+    n = out["n_valid"]
+    if isinstance(n, bool) or not isinstance(n, int) or not 1 <= n <= 256 * 256:
+        raise OutputValidationError("n_valid fuera de rango")
+
+
+def _validate_ndvi(out: dict[str, Any], payload: dict[str, Any] | None = None) -> dict[str, Any]:
     _require(out, "type", "ndvi")
     if out.get("type") != "ndvi":
         raise OutputValidationError("type debe ser 'ndvi'")
     v = out.get("ndvi")
-    if not isinstance(v, (int, float)):
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
         raise OutputValidationError("ndvi debe ser numérico")
     if not -1.0 <= float(v) <= 1.0:
         raise OutputValidationError("ndvi fuera de rango [-1, 1]")
+    _check_chip_input(out, payload or {})
     return out
 
 

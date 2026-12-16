@@ -45,6 +45,7 @@ services:
       PASSWORD_RESET_TOKEN_EXPIRE_MINUTES: ${PASSWORD_RESET_TOKEN_EXPIRE_MINUTES:-30}
       SECRET_KEY: ${SECRET_KEY}
       ENVIRONMENT: ${ENVIRONMENT:-production}
+      ECOCLOCK_REAL_TYPES: ${ECOCLOCK_REAL_TYPES:-biodiversity}
     ports:
       - "127.0.0.1:8000:8000"
     volumes:
