@@ -107,4 +107,8 @@ def compute(task: dict[str, Any]) -> dict[str, Any]:
         return _compute_posidonia(payload)
     if task_type == "biodiversity":
         return _compute_biodiversity(payload)
+    if task_type == "ndvi" and payload.get("chip"):
+        # Tareas por chip (payload v2): cálculo real sobre los píxeles del payload.
+        from client import chip_ndvi
+        return chip_ndvi.compute(payload)
     return _compute_ndvi(payload)
