@@ -224,7 +224,7 @@ def cmd_next(args: argparse.Namespace) -> dict[str, Any]:
     token = args.token or load_token()
     if not token and not load_tokens():
         raise CLIError("No hay token. Ejecuta `login` o `register` primero.")
-    r = authenticated_get(args.base_url, "/tasks/next", token=token)
+    r = authenticated_get(args.base_url, "/tasks/next?types=biodiversity,ndvi", token=token)
     _raise_for_status(r)
     return r.json()
 

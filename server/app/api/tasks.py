@@ -2,7 +2,7 @@
 from datetime import datetime, timezone
 import json
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -22,6 +22,17 @@ from app.services.verification import (
 )
 
 router = APIRouter()
+
+# Tipos que se ofrecen a un cliente que NO declara ?types= (APK, CLI y GUI antiguas).
+# Los clientes nuevos piden explícitamente lo que saben resolver, p. ej.
+# GET /tasks/next?types=biodiversity,ndvi. El servidor usa la intersección con REAL_TYPES.
+LEGACY_TYPES: frozenset[str] = frozenset({"biodiversity"})
+
+
+def _allowed_types(types: str | None) -> set[str]:
+    """Tipos que este cliente puede recibir: lo que pide ∩ REAL_TYPES."""
+    wanted = {t.strip().lower() for t in (types or "").split(",") if t.strip()}
+    return (wanted or set(LEGACY_TYPES)) & REAL_TYPES
 
 # NOTA: se eliminaron _create_dummy_ndvi_task y _ensure_pending_tasks. Rellenaban la cola
 # con tareas sintéticas (bandas inventadas, fungi sin bbox...) que acababan en placeholder.
@@ -136,7 +147,7 @@ async def _bump_expedition_progress(
     return celebration
 
 
-def _available_query(user_id: int, stale, theme: str | None):
+def _available_query(user_id: int, stale, theme: str | None, allowed: set[str]):
     """Tareas abiertas que este usuario puede confirmar.
 
     Una tarea admite más asignaciones mientras (resultados reales + asignaciones vivas)
@@ -167,7 +178,7 @@ def _available_query(user_id: int, stale, theme: str | None):
 
     q = select(Task).where(
         Task.verification_status == "open",
-        Task.task_type.in_(sorted(REAL_TYPES)),
+        Task.task_type.in_(sorted(allowed)),
         Task.id.not_in(mine),
         (real_count + active_count) < wanted,
     )
@@ -183,12 +194,23 @@ def _available_query(user_id: int, stale, theme: str | None):
 
 @router.get("/next", response_model=TaskResponse)
 async def get_next_task(
+    types: str | None = Query(
+        None,
+        description="Tipos que el cliente sabe resolver, separados por comas "
+        "(p. ej. biodiversity,ndvi). Sin él solo se ofrece biodiversity.",
+    ),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
     """Devuelve la tarea en curso del usuario o le asigna una nueva que pueda confirmar."""
     now = utcnow_naive()
     stale = now - ASSIGNMENT_TTL
+    allowed = _allowed_types(types)
+    if not allowed:
+        raise HTTPException(
+            status_code=404,
+            detail="No hay tareas disponibles ahora mismo. Vuelve a intentarlo más tarde.",
+        )
 
     # 1) Si ya tiene una tarea asignada sin enviar, se le devuelve la misma
     #    (antes cada llamada a /next dejaba una tarea nueva atascada en 'assigned').
@@ -200,6 +222,7 @@ async def get_next_task(
             TaskAssignment.submitted_at.is_(None),
             TaskAssignment.assigned_at > stale,
             Task.verification_status == "open",
+            Task.task_type.in_(sorted(allowed)),
         )
         .order_by(TaskAssignment.id)
         .limit(1)
@@ -211,11 +234,13 @@ async def get_next_task(
         campaign = await get_user_campaign(db, current_user.id)
         if campaign and campaign.theme:
             task = (
-                await db.execute(_available_query(current_user.id, stale, campaign.theme))
+                await db.execute(
+                    _available_query(current_user.id, stale, campaign.theme, allowed)
+                )
             ).scalar_one_or_none()
         if task is None:
             task = (
-                await db.execute(_available_query(current_user.id, stale, None))
+                await db.execute(_available_query(current_user.id, stale, None, allowed))
             ).scalar_one_or_none()
         if task is None:
             raise HTTPException(
