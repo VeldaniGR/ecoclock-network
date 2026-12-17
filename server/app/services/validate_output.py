@@ -78,19 +78,47 @@ def _validate_posidonia(out: dict[str, Any], payload: dict[str, Any]) -> dict[st
     _require(out, "type", "value", "metric")
     if out.get("type") != "posidonia":
         raise OutputValidationError("type debe ser 'posidonia'")
+    if out.get("metric") != "surface_m2":
+        raise OutputValidationError("metric debe ser surface_m2")
     v = out.get("value")
-    if not isinstance(v, (int, float)):
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
         raise OutputValidationError("value debe ser numérico")
     if float(v) < 0:
         raise OutputValidationError("superficie no puede ser negativa")
-    # Tope anti-basura (m²); ajustar cuando haya tiles reales
-    if float(v) > 1e9:
+    if float(v) > 1e9:  # tope anti-basura (m²) para tareas antiguas sin chip
         raise OutputValidationError("value irrealmente alto")
-    if out.get("metric") not in (None, "surface_m2", payload.get("params", {}).get("metric")):
-        # metric surface_m2 esperado en v1
-        if out.get("metric") != "surface_m2":
-            raise OutputValidationError("metric debe ser surface_m2")
+    if payload.get("chip"):
+        _check_posidonia_chip(out, payload, float(v))
     return out
+
+
+def _check_posidonia_chip(out: dict[str, Any], payload: dict[str, Any], value: float) -> None:
+    """Tareas por chip (payload v2): hash de entrada, máscara, método y coherencia interna."""
+    _check_chip_input(out, payload)  # exige input_hash, method, n_valid
+    params = payload.get("params") or {}
+
+    expected_method = params.get("method")
+    if expected_method and out["method"] != expected_method:
+        raise OutputValidationError("method no coincide con el de la tarea")
+
+    # Máscara: si la tarea la trae, el cálculo debe haberse hecho con ESA máscara;
+    # si no la trae (opción A), el output no debe declarar ninguna.
+    mask = payload.get("mask")
+    if mask:
+        _require(out, "mask_hash")
+        if out["mask_hash"] != mask.get("hash"):
+            raise OutputValidationError("mask_hash no coincide con la máscara de la tarea")
+    elif out.get("mask_hash"):
+        raise OutputValidationError("mask_hash en una tarea sin máscara")
+
+    _require(out, "n_posidonia")
+    n_p = out["n_posidonia"]
+    if isinstance(n_p, bool) or not isinstance(n_p, int) or not 0 <= n_p <= out["n_valid"]:
+        raise OutputValidationError("n_posidonia fuera de rango")
+    # El área de píxel la fija la tarea, no el cliente
+    pix = params.get("pixel_area_m2", 100)
+    if abs(value - n_p * pix) > 1e-6:
+        raise OutputValidationError("value no coincide con n_posidonia * pixel_area_m2")
 
 
 def _validate_biodiversity(out: dict[str, Any], payload: dict[str, Any]) -> dict[str, Any]:

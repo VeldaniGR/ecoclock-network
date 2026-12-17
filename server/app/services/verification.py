@@ -26,7 +26,7 @@ from app.db.models import Credit, Result, Task
 # ("posidonia", "arctic_ice"...). Mientras no estén, no se reparten
 # ni sus resultados cuentan como reales.
 # "ndvi": solo las tareas por chip (payload v2, ver is_real_output).
-# Por defecto solo biodiversity. Para pruebas: ECOCLOCK_REAL_TYPES=biodiversity,ndvi
+# Por defecto solo biodiversity. Para pruebas: ECOCLOCK_REAL_TYPES=biodiversity,ndvi,posidonia
 REAL_TYPES: set[str] = {
     t.strip().lower()
     for t in os.environ.get("ECOCLOCK_REAL_TYPES", "biodiversity").split(",")
@@ -34,6 +34,9 @@ REAL_TYPES: set[str] = {
 }
 
 PLACEHOLDER_METHODS = {"placeholder", "placeholder_fallback"}
+
+# Tipos que solo cuentan como reales si la tarea es por chip (payload v2).
+CHIP_ONLY_TYPES = {"ndvi", "posidonia"}
 
 DEFAULT_CONFIRMATIONS = 3
 MAX_CONFIRMATIONS = 5
@@ -47,6 +50,10 @@ COMPARE: dict[str, tuple[str, float, float]] = {
     # Las entradas son idénticas bit a bit (input_hash): solo cabe discrepancia por
     # aritmética (~1e-6) o por tratar mal los píxeles a 0, que esta tolerancia detecta.
     "ndvi": ("ndvi", 0.0, 0.002),
+    # Aritmética entera sobre entradas idénticas (input_hash, mask_hash): el área sale exacta
+    # (múltiplo de pixel_area_m2 = 100). 1 m² de tolerancia solo evita comparar floats con ==;
+    # un píxel de diferencia (100 m²) ya se considera discrepancia.
+    "posidonia": ("value", 0.0, 1.0),
 }
 
 
@@ -62,9 +69,10 @@ def is_real_output(payload: dict[str, Any] | None, output: dict[str, Any] | None
     """True solo si el tipo tiene cálculo real y el output no es simulado."""
     if task_type_of(payload) not in REAL_TYPES:
         return False
-    # NDVI: solo cuentan las tareas por chip. Las antiguas llevaban bandas inventadas y
-    # no deben contar aunque el cliente devuelva method="formula_bands".
-    if task_type_of(payload) == "ndvi" and not (payload or {}).get("chip"):
+    # NDVI y Posidonia: solo cuentan las tareas por chip. Las antiguas (p. ej. las
+    # posidonia-auto-*) llevaban datos inventados y no deben contar aunque el cliente
+    # devuelva un method "real".
+    if task_type_of(payload) in CHIP_ONLY_TYPES and not (payload or {}).get("chip"):
         return False
     out = output or {}
     if out.get("simulated") is True:
