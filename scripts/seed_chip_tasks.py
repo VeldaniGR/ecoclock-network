@@ -37,10 +37,12 @@ from rasterio.windows import Window, bounds as window_bounds
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "server"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(ROOT / "client"))  # para --probe (chip_posidonia.py)
 try:
-    from app.services import chiphash
-except ImportError:  # ejecucion suelta, con chiphash.py al lado
+    from app.services import chiphash, chipmask
+except ImportError:  # ejecucion suelta, con chiphash.py y chipmask.py al lado
     import chiphash
+    import chipmask
 
 E84_SEARCH = "https://earth-search.aws.element84.com/v1/search"
 COLLECTION = "sentinel-2-c1-l2a"
@@ -56,6 +58,14 @@ RADIOMETRY = {"dtype": "uint16", "nodata_dn": 0, "scale": 0.0001, "offset": -0.1
 # 5 suelo desnudo, 6 agua.
 # Tema por defecto de cada tipo (debe coincidir con Task.theme de la campaña).
 THEME_DEFAULT = {"ndvi": "forest"}
+
+# Posidonia. Umbrales ENTEROS (reflectancia * 1e4, con offset ya aplicado) de la opcion A
+# (solo bandas). SIN CALIBRAR: son un punto de partida; se ajustan contra la mascara real
+# cuando haya licencia. Viajan en el payload (params.thresholds): el cliente no los inventa.
+POSIDONIA_THRESHOLDS = {"nir_max": 300, "green_min": 150, "green_max": 450,
+                        "gb_ratio_min_permille": 900}
+POSIDONIA_METHOD_BANDS = "ecoclock-posidonia-bands/1"   # opcion A (sin mascara)
+POSIDONIA_METHOD_MASK = "ecoclock-posidonia-mask/1"     # opcion B (con mascara)
 
 SCL_CLOUD = (3, 8, 9, 10)
 THEME_CLASSES = {"ndvi": (4, 5), "posidonia": (6,)}
@@ -142,7 +152,7 @@ def search_scenes(bbox, dates, max_cloud, limit):
 
 # ---------------------------------------------------------------- seleccion
 def pick_chips(feat, kind, bbox, n, rng, *, use_scl=True, max_cloud=0.02,
-               min_theme=None, max_tries=60, bail=20):
+               min_theme=None, max_tries=60, bail=20, mask_fn=None, min_mask=0.0):
     """Hasta n chips elegibles de una escena, con su hash de entrada."""
     scene_ref = feat["properties"]["s2:product_uri"].replace(".SAFE", "")
     hrefs = {b: feat["assets"][E84_ASSET[b]]["href"] for b in BANDS}
@@ -177,11 +187,23 @@ def pick_chips(feat, kind, bbox, n, rng, *, use_scl=True, max_cloud=0.02,
             print(f"    - {row}:{col} no elegible (ceros)")
             continue
         quality["max_zero_pct"] = round(100 * max(float((a == 0).mean()) for a in arrays), 4)
+        # Opcion B: la mascara es el criterio principal (sustituye al "agua" de SCL).
+        mask = None
+        if mask_fn is not None:
+            mask = mask_fn(row, col, transform, crs)
+            frac = float(mask.mean())
+            if frac < min_mask:
+                print(f"    - {row}:{col} descartado por mascara ({frac:.3f} < {min_mask})")
+                continue
+            quality["mask_frac"] = round(frac, 4)
+        h = chiphash.chip_hash(scene_ref, row, col, BANDS, arrays)
         picked.append({
             "row": row, "col": col, "scene_ref": scene_ref, "hrefs": hrefs,
-            "hash": chiphash.chip_hash(scene_ref, row, col, BANDS, arrays),
+            "hash": h,
             "bbox": chip_bbox_4326(transform, crs, row, col), "quality": quality,
             "arrays": arrays,
+            "mask": mask,
+            "mask_hash": chipmask.mask_hash(h, mask) if mask is not None else None,
         })
         print(f"    + {row}:{col} ok ({quality})")
     return picked
@@ -200,7 +222,7 @@ def tile_and_day(scene_ref):
     return tile, scene_ref.split("_")[2][:8]
 
 
-def build_payload(kind, feat, c, method, region, inline=True):
+def build_payload(kind, feat, c, method, region, inline=True, mask_source=None):
     p = feat["properties"]
     tile, day = tile_and_day(c["scene_ref"])
     unit_id = f"{kind[:3].upper()}-{tile}-{day}-R{c['row']:02d}C{c['col']:02d}"
@@ -209,7 +231,9 @@ def build_payload(kind, feat, c, method, region, inline=True):
                   "valid_rule": "B04!=0 and B08!=0 and denominator>0 (offset applied)",
                   "pixel_clip": [-1.0, 1.0]}
     else:
-        params = {"metric": "surface_m2", "method": method, "pixel_area_m2": 100}
+        params = {"metric": "surface_m2", "method": method, "pixel_area_m2": 100,
+                  "thresholds": dict(POSIDONIA_THRESHOLDS),
+                  "valid_rule": "B02!=0 and B03!=0 and B08!=0"}
     payload = {
         "type": kind, "version": 2, "unit_id": unit_id, "tile_id": f"{tile}_{day}",
         "region": region, "datetime": p.get("datetime"), "cloud_cover": p.get("eo:cloud_cover"),
@@ -224,6 +248,10 @@ def build_payload(kind, feat, c, method, region, inline=True):
         "params": params,
         "description": f"{kind.upper()} sobre chip {c['row']}:{c['col']} de {tile} ({day})",
     }
+    if c.get("mask") is not None:  # opcion B; sin esto, la tarea es de opcion A (bandas)
+        payload["mask"] = dict(chipmask.encode_mask(c["mask"]),
+                               hash=c["mask_hash"], source=mask_source)
+        payload["params"]["mask_required"] = True
     if inline:  # el servidor entrega los píxeles; "sources" queda como origen/auditoría
         payload["chip_data"] = encode_chip_data(c["arrays"])
     return payload
@@ -235,8 +263,21 @@ def task_name(kind, c):
 
 
 # ---------------------------------------------------------------------- main
+def make_mask_fn(args):
+    """Proveedor de mascara por chip, o None (opcion A, solo bandas).
+
+    PUNTO DE ENGANCHE de la mascara real: cuando haya licencia, aqui se anade
+    `--mask file` y se devuelve una funcion (row, col, transform, crs) -> bool (256, 256)
+    que rasterice la cartografia sobre ese chip. Para desactivar la mascara: --mask none.
+    """
+    if args.mask == "synthetic":
+        return lambda row, col, transform, crs: chipmask.synthetic_mask(row, col)
+    return None
+
+
 def prepare(args):
     rng = random.Random(args.seed)
+    mask_fn = make_mask_fn(args)
     scenes = search_scenes(args.bbox, args.dates, args.max_scene_cloud, args.scenes)
     if not scenes:
         sys.exit("Earth Search sin escenas con esos filtros (amplia --dates o --max-scene-cloud)")
@@ -250,12 +291,32 @@ def prepare(args):
             want = min(per_scene, args.n - len(payloads))
             for c in pick_chips(feat, args.type, args.bbox, want, random.Random(rng.random()),
                                 use_scl=not args.no_scl, max_cloud=args.max_chip_cloud,
-                                min_theme=args.min_theme, max_tries=args.max_tries,
-                                bail=args.bail):
+                                min_theme=0.0 if mask_fn else args.min_theme,
+                                max_tries=args.max_tries, bail=args.bail,
+                                mask_fn=mask_fn, min_mask=args.min_mask):
                 payloads.append((task_name(args.type, c),
                                  build_payload(args.type, feat, c, args.method, args.region,
-                                                  inline=not args.no_inline)))
+                                                  inline=not args.no_inline,
+                                                  mask_source=args.mask if mask_fn else None)))
     return payloads
+
+
+def probe(payloads):
+    """Calcula el metodo del cliente sobre cada tarea preparada (sin insertar nada)."""
+    try:
+        from client import chip_posidonia
+    except ImportError:
+        import chip_posidonia
+    print("\n--probe: resultado del cliente sobre cada chip")
+    for name, p in payloads:
+        try:
+            o = chip_posidonia.compute(p)
+        except Exception as e:  # noqa: BLE001
+            print(f"  {name}: ERROR {e}")
+            continue
+        pct = 100 * o["n_posidonia"] / o["n_valid"]
+        print(f"  {name}: {o['n_posidonia']:>6} px posidonia ({pct:5.1f} % de validos) "
+              f"= {o['value'] / 1e6:.3f} km2  [{o['method']}]")
 
 
 async def insert(payloads, args):
@@ -303,6 +364,21 @@ def main(argv=None):
     ap.add_argument("--confirmations", type=int, default=3)
     ap.add_argument("--no-inline", action="store_true",
                     help="no incluir los píxeles en el payload (el cliente leería el COG)")
+    ap.add_argument("--mask", choices=["none", "synthetic"], default="none",
+                    help="posidonia: none = opcion A (solo bandas); synthetic = mascara de "
+                         "PRUEBA (opcion B). La mascara real se anade cuando haya licencia")
+    ap.add_argument("--min-mask", type=float, default=0.05,
+                    help="fraccion minima del chip cubierta por la mascara (con --mask)")
+    ap.add_argument("--allow-synthetic", action="store_true",
+                    help="permite INSERTAR tareas con mascara sintetica (solo para pruebas)")
+    ap.add_argument("--thresholds", default=None,
+                    help='posidonia: JSON con umbrales, p. ej. \'{"nir_max": 250}\'')
+    ap.add_argument("--probe", action="store_true",
+                    help="posidonia: calcula el resultado del cliente sobre cada chip e imprime "
+                         "n_posidonia (no inserta nada; util con --dry-run)")
+    ap.add_argument("--export", metavar="FICHERO.jsonl",
+                    help="no toca la base de datos: escribe las tareas en un JSONL (una por linea) "
+                         "para importarlas luego en el servidor con import_tasks_jsonl.py")
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args(argv)
     args.theme = args.theme or THEME_DEFAULT.get(args.type)
@@ -310,8 +386,18 @@ def main(argv=None):
     if args.method is None:
         if args.type == "ndvi":
             args.method = "ecoclock-ndvi-chip/1"
-        else:
-            sys.exit("--method es obligatorio para posidonia (nombre del algoritmo del cliente)")
+        else:  # posidonia: el metodo lo fija la opcion (con o sin mascara)
+            args.method = (POSIDONIA_METHOD_MASK if args.mask != "none"
+                           else POSIDONIA_METHOD_BANDS)
+    if args.type == "ndvi" and args.mask != "none":
+        sys.exit("--mask solo aplica a posidonia")
+    if args.thresholds:
+        POSIDONIA_THRESHOLDS.update(json.loads(args.thresholds))
+    if args.mask == "synthetic" and not args.dry_run and not args.allow_synthetic:
+        sys.exit("Mascara sintetica: solo para pruebas. Usa --dry-run (o --allow-synthetic "
+                 "en una base local; nunca en produccion).")
+    if args.type == "posidonia" and not args.dry_run and not args.theme:
+        sys.exit("--theme es obligatorio para posidonia (debe coincidir con la campana)")
 
     payloads = prepare(args)
     if not payloads:
@@ -321,8 +407,20 @@ def main(argv=None):
         kb = len(json.dumps(p, separators=(",", ":"))) // 1024
         print(f"  {name}: {p['input_hash'][:12]} bbox {p['bbox']['min_lon']},"
               f"{p['bbox']['min_lat']}  payload {kb} KB")
+    if args.probe:
+        if args.type != "posidonia":
+            sys.exit("--probe solo aplica a posidonia")
+        probe(payloads)
     if args.dry_run:
         print(f"\n(dry-run) {len(payloads)} tareas preparadas, nada insertado")
+        return 0
+    if args.export:
+        with open(args.export, "w", encoding="utf-8") as fh:
+            for name, p in payloads:
+                fh.write(json.dumps({"name": name, "theme": args.theme, "payload": p,
+                                     "required_confirmations": args.confirmations},
+                                    separators=(",", ":")) + "\n")
+        print(f"\nOK: {len(payloads)} tareas exportadas a {args.export} (nada insertado)")
         return 0
     print(f"\nOK: {asyncio.run(insert(payloads, args))} tareas insertadas")
     return 0
