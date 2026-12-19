@@ -35,8 +35,11 @@ REAL_TYPES: set[str] = {
 
 PLACEHOLDER_METHODS = {"placeholder", "placeholder_fallback"}
 
-# Tipos que solo cuentan como reales si la tarea es por chip (payload v2).
-CHIP_ONLY_TYPES = {"ndvi", "posidonia"}
+# Tipos que solo cuentan como reales si el payload trae la entrada verificable por hash:
+# NDVI y Posidonia el chip (payload v2); el hielo del Ártico la rejilla con su grid_sha256.
+REQUIRED_PAYLOAD_KEY = {"ndvi": "chip", "posidonia": "chip", "arctic_ice": "grid_sha256"}
+# Compatibilidad: nombre antiguo (importado o buscado con grep en otros sitios).
+CHIP_ONLY_TYPES = {t for t, k in REQUIRED_PAYLOAD_KEY.items() if k == "chip"}
 
 DEFAULT_CONFIRMATIONS = 3
 MAX_CONFIRMATIONS = 5
@@ -54,6 +57,10 @@ COMPARE: dict[str, tuple[str, float, float]] = {
     # (múltiplo de pixel_area_m2 = 100). 1 m² de tolerancia solo evita comparar floats con ==;
     # un píxel de diferencia (100 m²) ya se considera discrepancia.
     "posidonia": ("value", 0.0, 1.0),
+    # Misma rejilla (grid_sha256) y mismo código: solo cabe diferencia por el coseno de cada
+    # plataforma y por el redondeo a 0,001 km2. 0,01 km2 (o 1e-6 relativo) la absorbe; un
+    # cálculo distinto (p. ej. otra fórmula de celda) queda fuera y se marca como disputado.
+    "arctic_ice": ("value", 1e-6, 0.01),
 }
 
 
@@ -72,7 +79,8 @@ def is_real_output(payload: dict[str, Any] | None, output: dict[str, Any] | None
     # NDVI y Posidonia: solo cuentan las tareas por chip. Las antiguas (p. ej. las
     # posidonia-auto-*) llevaban datos inventados y no deben contar aunque el cliente
     # devuelva un method "real".
-    if task_type_of(payload) in CHIP_ONLY_TYPES and not (payload or {}).get("chip"):
+    needed = REQUIRED_PAYLOAD_KEY.get(task_type_of(payload))
+    if needed and not (payload or {}).get(needed):
         return False
     out = output or {}
     if out.get("simulated") is True:

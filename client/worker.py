@@ -107,6 +107,10 @@ def compute(task: dict[str, Any]) -> dict[str, Any]:
         return _compute_posidonia(payload)
     if task_type == "biodiversity":
         return _compute_biodiversity(payload)
+    if task_type == "arctic_ice":
+        # Hielo marino: cálculo real sobre la rejilla del payload (comprueba grid_sha256).
+        from client import arctic_ice
+        return arctic_ice.compute(payload)
     if task_type == "ndvi" and payload.get("chip"):
         # Tareas por chip (payload v2): cálculo real sobre los píxeles del payload.
         from client import chip_ndvi

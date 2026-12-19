@@ -156,8 +156,43 @@ def _validate_arctic_ice(out: dict[str, Any], payload: dict[str, Any]) -> dict[s
             raise OutputValidationError(f"{key} no puede ser negativo")
         if float(v) > 20_000:  # la ventana de una tarea mide como mucho unos miles de km2
             raise OutputValidationError(f"{key} irrealmente alto")
+    if abs(float(out["value"]) - float(out["ice_area_km2"])) > 1e-9:
+        raise OutputValidationError("value debe ser igual a ice_area_km2")
+    expected_method = (payload.get("params") or {}).get("method")
+    if expected_method and out.get("method") != expected_method:
+        raise OutputValidationError("method no coincide con el de la tarea")
     # El cálculo debe haberse hecho sobre la rejilla de ESTA tarea
     sha = payload.get("grid_sha256")
     if sha and out.get("grid_sha256") != sha:
         raise OutputValidationError("grid_sha256 no coincide con la rejilla de la tarea")
+    if payload.get("grid"):
+        _check_arctic_reference(out, payload)
     return out
+
+
+# Tolerancia frente a la referencia del servidor: los clientes (Python/Dart) pueden diferir
+# en la última cifra del coseno y el resultado se redondea a 0,001 km2.
+ARCTIC_ABS_TOL = 0.01   # km2
+ARCTIC_REL_TOL = 1e-6
+
+
+def _check_arctic_reference(out: dict[str, Any], payload: dict[str, Any]) -> None:
+    """Recalcula el resultado con el mismo método sobre la rejilla de la tarea.
+
+    El consenso entre 3 usuarios no detecta tres cuentas que envíen el mismo valor falso;
+    esta comprobación sí: el servidor tiene la rejilla y el cálculo es barato.
+    """
+    try:
+        try:
+            from app.services.arctic_ice import compute
+        except ImportError:  # ejecución suelta (pruebas)
+            from arctic_ice import compute
+        ref = compute(payload)
+    except Exception as e:  # noqa: BLE001
+        raise OutputValidationError(f"no se pudo recalcular la referencia de la tarea: {e}") from e
+    for key in ("ice_area_km2", "ice_extent_km2"):
+        r, v = float(ref[key]), float(out[key])
+        if abs(v - r) > max(ARCTIC_ABS_TOL, ARCTIC_REL_TOL * abs(r)):
+            raise OutputValidationError(f"{key} no coincide con el recálculo del servidor")
+    if "valid_cells" in out and out["valid_cells"] != ref["valid_cells"]:
+        raise OutputValidationError("valid_cells no coincide con el recálculo del servidor")
