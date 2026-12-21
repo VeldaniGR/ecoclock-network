@@ -282,7 +282,10 @@ def cmd_run(args: argparse.Namespace) -> dict[str, Any]:
     """Flujo: auth -> next -> compute -> submit.
     Con --auto: repite hasta --max-tasks o Ctrl+C.
     """
-    from . import worker
+    try:
+        from . import worker
+    except ImportError:  # binario PyInstaller: cli.py es el script principal
+        from client import worker
 
     token = _auth(args)
     args.token = token

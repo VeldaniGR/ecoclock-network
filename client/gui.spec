@@ -33,6 +33,7 @@ hiddenimports = (
         'PyQt6.QtSvg',
         'requests',
         'client.cli',
+        'numpy',                  # chip_ndvi.py / chiphash.py
         'client.worker',          # por si el auto_worker lo usa
         'client.gui.services',
         'client.gui.auto_worker',

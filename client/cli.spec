@@ -9,7 +9,9 @@ a = Analysis(
 	pathex=['.'],
 	binaries=[],
 	datas=[],
-	hiddenimports=collect_submodules('requests'),
+	hiddenimports=collect_submodules('requests')
+		+ collect_submodules('client', filter=lambda n: not n.startswith('client.gui'))
+		+ ['numpy'],
 	hookspath=[],
 	runtime_hooks=[],
 	excludes=[
