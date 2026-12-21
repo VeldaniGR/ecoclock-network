@@ -21,7 +21,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.auth import require_superadmin
+from app.api.auth import require_campaign_editor, require_superadmin
 from app.db.database import get_db
 from app.db.models import Expedition, ExpeditionParticipant, Task, User
 from app.services.campaign_brief import build_brief
@@ -164,7 +164,7 @@ async def _get_or_404(db: AsyncSession, campaign_id: int) -> Expedition:
 @router.get("")
 async def list_campaigns(
     db: AsyncSession = Depends(get_db),
-    _: User = Depends(require_superadmin),
+    _: User = Depends(require_campaign_editor),
 ):
     now = _now()
     rows = (
@@ -201,7 +201,7 @@ class CampaignCreate(BaseModel):
 async def create_campaign(
     payload: CampaignCreate,
     db: AsyncSession = Depends(get_db),
-    admin: User = Depends(require_superadmin),
+    admin: User = Depends(require_campaign_editor),
 ):
     """Crea una campaña como borrador (no publicada)."""
     if not SLUG_RE.match(payload.slug):
@@ -268,9 +268,16 @@ async def update_campaign(
     campaign_id: int,
     payload: CampaignUpdate,
     db: AsyncSession = Depends(get_db),
-    admin: User = Depends(require_superadmin),
+    admin: User = Depends(require_campaign_editor),
 ):
     campaign = await _get_or_404(db, campaign_id)
+    is_draft = (
+        not campaign.is_active
+        and campaign.completed_at is None
+        and campaign.current_value == 0
+    )
+    if not admin.is_superadmin and not is_draft:
+        raise HTTPException(status_code=403, detail="Solo puedes editar borradores")
     changes = payload.model_dump(exclude_unset=True)
     if not changes:
         raise HTTPException(status_code=400, detail="No hay cambios que aplicar")
@@ -383,7 +390,7 @@ async def reopen_campaign(
 async def campaign_brief(
     campaign_id: int,
     db: AsyncSession = Depends(get_db),
-    _: User = Depends(require_superadmin),
+    _: User = Depends(require_campaign_editor),
 ):
     """Ficha en Markdown de la campaña, con el contrato técnico para un asistente de IA."""
     campaign = await _get_or_404(db, campaign_id)

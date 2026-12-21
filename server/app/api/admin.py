@@ -1,11 +1,14 @@
 """Endpoints de administración global (solo superadmin)."""
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends
+from typing import Literal
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.auth import require_superadmin
+from app.api.auth import require_campaign_editor, require_superadmin
 from app.db.database import get_db
 from app.db.models import Node, NodeMember, Result, Task, User
 
@@ -157,6 +160,7 @@ async def admin_list_users(
                 "username": u.username,
                 "email": u.email,
                 "is_superadmin": bool(getattr(u, "is_superadmin", False)),
+                "admin_role": u.admin_role,
                 "created_at": u.created_at.isoformat() if u.created_at else None,
                 "last_active_at": last_active.isoformat() if last_active else None,
                 "credits": credits_map.get(u.id, 0),
@@ -167,3 +171,28 @@ async def admin_list_users(
         )
 
     return {"users": out, "total": len(out)}
+
+
+@router.get("/whoami")
+async def admin_whoami(user: User = Depends(require_campaign_editor)):
+    """Qué puede hacer en el panel quien ha iniciado sesión."""
+    return {"is_superadmin": bool(user.is_superadmin), "admin_role": user.admin_role}
+
+
+class PanelRoleIn(BaseModel):
+    admin_role: Literal["collaborator"] | None
+
+
+@router.put("/users/{user_id}/panel-role")
+async def set_panel_role(
+    user_id: int,
+    payload: PanelRoleIn,
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_superadmin),
+):
+    user = await db.get(User, user_id)
+    if not user:
+        raise HTTPException(status_code=404, detail="Usuario no encontrado")
+    user.admin_role = payload.admin_role
+    await db.commit()
+    return {"id": user_id, "admin_role": payload.admin_role}

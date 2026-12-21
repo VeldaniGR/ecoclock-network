@@ -53,6 +53,14 @@ async def require_superadmin(
         raise HTTPException(status_code=403, detail="Se requiere superadmin")
     return current_user
 
+async def require_campaign_editor(
+    current_user: User = Depends(get_current_user),
+) -> User:
+    """Superadmin o colaborador de campañas."""
+    if current_user.is_superadmin or current_user.admin_role == "collaborator":
+        return current_user
+    raise HTTPException(status_code=403, detail="Sin permiso para gestionar campañas")
+
 
 @router.post("/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
 async def register(payload: UserCreate, db: AsyncSession = Depends(get_db)):

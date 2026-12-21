@@ -256,6 +256,7 @@
         <button type="button" class="tab" data-tab="inbox">Buzón<span id="inboxBadge" class="count" hidden></span></button>
         <button type="button" class="tab" data-tab="validation">Validaciones<span id="valBadge" class="count" hidden></span></button>
         <button type="button" class="tab" data-tab="campaigns">Campañas</button>
+        <button type="button" class="tab" data-tab="perms" hidden>Permisos</button>
       </nav>
 
       <section id="tab-panel">
@@ -265,7 +266,7 @@
           <thead>
             <tr>
               <th>ID</th><th>Usuario</th><th>Correo</th><th>Superadmin</th><th>Nodo</th>
-              <th>Rol</th><th>Créditos</th><th>Alta</th><th>Última act.</th>
+              <th>Rol Nodo</th><th>Créditos</th><th>Alta</th><th>Última act.</th>
             </tr>
           </thead>
           <tbody></tbody>
@@ -319,6 +320,16 @@
           <article class="panel" id="valView">
             <p class="muted">Selecciona un sobre.</p>
           </article>
+        </div>
+      </section>
+
+      <section id="tab-perms" hidden>
+        <p class="muted">Colaborador: crea y edita borradores de campañas. No ve correos, no envía ni publica.</p>
+        <div class="table-wrap">
+          <table id="perms">
+            <thead><tr><th>Usuario</th><th>Rol Panel</th><th>Acción</th></tr></thead>
+            <tbody></tbody>
+          </table>
         </div>
       </section>
 
@@ -426,6 +437,25 @@
       dashMsg.className = "";
 
       try {
+        const meRes = await fetch(API + "/admin/whoami", { headers });
+        if (meRes.status === 401 || meRes.status === 403) {
+          logout();
+          document.getElementById("loginMsg").textContent = "Sin acceso al panel";
+          return;
+        }
+        if (!meRes.ok) throw new Error("whoami " + meRes.status);
+        isSuper = (await meRes.json()).is_superadmin;
+        // El colaborador solo ve Campañas
+        document.querySelectorAll("button.tab").forEach(b =>
+          b.hidden = !isSuper && b.dataset.tab !== "campaigns");
+        if (!isSuper) {
+          // Borra lo que quedara de una sesión de superadmin
+          document.querySelectorAll("#cards, #users tbody, #perms tbody")
+            .forEach(el => el.innerHTML = "");
+          showTab("campaigns");
+          return;
+        }
+
         const [sRes, uRes] = await Promise.all([
           fetch(API + "/admin/summary", { headers }),
           fetch(API + "/admin/users", { headers }),
@@ -464,6 +494,8 @@
             <td class="num">${u.last_active_at ? esc(u.last_active_at.slice(0, 16).replace("T", " ")) : '<span class="muted">—</span>'}</td>
           </tr>`
         ).join("");
+
+        renderPerms(users.users || []);
 
         dashMsg.textContent = users.total + " usuarios";
         dashMsg.className = "ok";
@@ -509,12 +541,37 @@
     }
 
     async function refreshInboxBadge() {
+      if (!isSuper) return;
       if (!token()) return;
       try {
         const data = await api("/admin/contact/threads?status=open&limit=1");
         updateBadge(data.unread);
       } catch (_) { /* el panel principal sigue funcionando sin el buzón */ }
     }
+
+    let isSuper = false;
+
+    function renderPerms(list) {
+      document.querySelector("#perms tbody").innerHTML = list.filter(u => !u.is_superadmin).map(u => {
+        const on = u.admin_role === "collaborator";
+        return `<tr><td>${esc(u.username)}</td><td>${on ? '<span class="badge">colaborador</span>' : "—"}</td>
+          <td><button type="button" data-user="${esc(u.id)}" data-role="${on ? "" : "collaborator"}">${on ? "Revocar" : "Dar acceso"}</button></td></tr>`;
+      }).join("");
+    }
+
+    document.querySelector("#perms").addEventListener("click", async (ev) => {
+      const btn = ev.target.closest("button[data-user]");
+      if (!btn) return;
+      try {
+        await api("/admin/users/" + btn.dataset.user + "/panel-role", {
+          method: "PUT", body: JSON.stringify({ admin_role: btn.dataset.role || null }),
+        });
+        await showDashboard();
+        showTab("perms");
+      } catch (e) {
+        alert(e.message || e);
+      }
+    });
 
     function showTab(name) {
       document.querySelectorAll("button.tab").forEach(b =>
@@ -523,6 +580,7 @@
       $("tab-inbox").hidden = name !== "inbox";
       $("tab-validation").hidden = name !== "validation";
       $("tab-campaigns").hidden = name !== "campaigns";
+      $("tab-perms").hidden = name !== "perms";
       if (name === "inbox") { if (inboxView === "contacts") loadContacts(); else loadThreads(); }
       if (name === "validation") loadEnvelopes();
       if (name === "campaigns") loadCampaigns();
@@ -791,6 +849,7 @@
     }
 
     async function refreshValidationBadge() {
+      if (!isSuper) return;
       if (!token()) return;
       try {
         const data = await api("/admin/validation/envelopes?status=pending&limit=200");
@@ -942,8 +1001,11 @@
     function campCardHtml(c) {
       const pct = Math.round((c.progress || 0) * 100);
       const buttons = [];
-      buttons.push(`<button type="button" class="secondary" data-action="edit" data-id="${esc(c.id)}">Editar</button>`);
-      if (c.status === "completed") {
+      const isDraft = !c.is_active && !c.completed_at && !c.current_value;
+      if (isSuper || isDraft) buttons.push(`<button type="button" class="secondary" data-action="edit" data-id="${esc(c.id)}">Editar</button>`);
+      if (!isSuper) {
+        // sin publicar, pausar ni reabrir
+      } else if (c.status === "completed") {
         buttons.push(`<button type="button" data-action="reopen" data-id="${esc(c.id)}">Reabrir con más meta</button>`);
       } else if (c.is_active) {
         buttons.push(`<button type="button" class="secondary" data-action="pause" data-id="${esc(c.id)}">Pausar</button>`);

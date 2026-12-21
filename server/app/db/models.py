@@ -21,6 +21,8 @@ class User(Base):
     preferred_language = Column(String(10), nullable=True, default="es")
     created_at = Column(DateTime, default=utcnow)
     is_superadmin = Column(Boolean, nullable=False, default=False, server_default="false")
+    # Rol en el panel /admin: None (sin acceso) o "collaborator"
+    admin_role = Column(String(20), nullable=True)
     tasks = relationship("Task", back_populates="user")
     credits = relationship("Credit", back_populates="user")
 
