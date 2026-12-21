@@ -17,7 +17,7 @@ from app.schemas.user import (
 from app.services.email import send_password_reset_email
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import (
@@ -240,5 +240,14 @@ async def reset_password(payload: ResetPasswordRequest, db: AsyncSession = Depen
 
     user.hashed_password = hash_password(payload.new_password)
     row.used_at = now
+    # Cierra todas las sesiones abiertas: sus refresh tokens dejan de valer
+    await db.execute(
+        update(RefreshToken)
+        .where(
+            RefreshToken.user_id == user.id,
+            RefreshToken.revoked_at.is_(None),
+        )
+        .values(revoked_at=now)
+    )
     await db.commit()
     return {"detail": "Contraseña actualizada correctamente."}
