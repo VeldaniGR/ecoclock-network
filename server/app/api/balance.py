@@ -78,7 +78,23 @@ async def get_task_stats(temas: list[str]) -> dict[str, Any]:
                  "WHERE r.is_real AND t.theme = 'biodiversity'"),
         )).scalar() or 0
 
+        # Superficie NDVI verificada: cada chip se cuenta una vez, aunque tenga varias fechas
+        chips_ndvi = (await db.execute(
+            text("SELECT COUNT(DISTINCT ("
+                 "split_part(payload::jsonb->>'tile_id', '_', 1), "
+                 "payload::jsonb->'chip'->>'row', "
+                 "payload::jsonb->'chip'->>'col')) "
+                 "FROM tasks WHERE task_type = 'ndvi' "
+                 "AND verification_status = 'verified' "
+                 "AND payload::jsonb->'chip' IS NOT NULL"),
+        )).scalar() or 0
+
     return {
+        "superficie_verificada": {
+            "ndvi_chips": int(chips_ndvi),
+            # chip de 256x256 píxeles a 10 m = 6,5536 km2
+            "ndvi_km2": round(int(chips_ndvi) * 6.5536, 2),
+        },
         "reales": {"total": sum(reales_por_tema.values()), "por_tema": reales_por_tema},
         "por_tema": por_tema,
         "total": sum(por_tema.values()),
@@ -111,6 +127,7 @@ async def balance() -> dict[str, Any]:
         data = compute_public_balance(factors, consultas, stats)
         # Campos nuevos (el núcleo de balance no los conoce)
         data["verificadas"] = stats["verificadas"]
+        data["superficie_verificada"] = stats["superficie_verificada"]
         data["confirmaciones"] = stats["confirmaciones"]
         _cache.update(t=time.time(), data=data)
         return data
