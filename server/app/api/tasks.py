@@ -1,6 +1,7 @@
 """Endpoints de tareas: descarga y envío de resultados (con confirmaciones múltiples)."""
 from datetime import datetime, timezone
 import json
+import random
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import case, func, select
@@ -232,16 +233,25 @@ async def get_next_task(
     # 2) Si no, una nueva: primero de la temática de su campaña, luego cualquiera
     if task is None:
         campaign = await get_user_campaign(db, current_user.id)
-        if campaign and campaign.theme:
-            task = (
-                await db.execute(
-                    _available_query(current_user.id, stale, campaign.theme, allowed)
-                )
-            ).scalar_one_or_none()
+        theme = campaign.theme if campaign else None
+
+        async def pick(theme_, types_):
+            query = _available_query(current_user.id, stale, theme_, types_)
+            return (await db.execute(query)).scalar_one_or_none()
+
+        # Con la campaña de hongos: 70 % B, 15 % A, 15 % N
+        if theme == "biodiversity":
+            slot = random.choices(["biodiversity", "arctic_ice", "ndvi"], weights=[70, 15, 15])[0]
+            if slot == "arctic_ice" and slot in allowed:
+                task = await pick("arctic", {slot})
+            elif slot == "ndvi" and slot in allowed:
+                task = await pick("forest", {slot})
+
+        # Campaña primero y, si no queda nada, cualquiera
+        if task is None and theme:
+            task = await pick(theme, allowed)
         if task is None:
-            task = (
-                await db.execute(_available_query(current_user.id, stale, None, allowed))
-            ).scalar_one_or_none()
+            task = await pick(None, allowed)
         if task is None:
             raise HTTPException(
                 status_code=404,
